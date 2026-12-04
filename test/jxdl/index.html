@@ -1,0 +1,3034 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>合同订单智能分析中心 · CONTRACT INTELLIGENCE</title>
+<meta name="theme-color" content="#04070f">
+<meta name="description" content="合同订单智能分析看板 · 接口实时数据 · 结构分析 / 交付风险 / AI 研判">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b2036'/%3E%3Ctext x='16' y='22' font-size='15' font-family='monospace' font-weight='700' fill='%2322e6ff' text-anchor='middle'%3ECO%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://shurui.online-office.net" crossorigin>
+<style>
+  :root{
+    --ink:#04070f;
+    --cyan:#22e6ff;
+    --cyan-dim:rgba(34,230,255,.14);
+    --mint:#4dffa8;
+    --amber:#ffc857;
+    --red:#ff5c7a;
+    --violet:#9b8cff;
+    --text:#dff2ff;
+    --muted:#6d90b4;
+    --faint:#42607c;
+    --line:rgba(60,150,210,.20);
+    --line-soft:rgba(60,150,210,.12);
+    --panel:linear-gradient(160deg, rgba(13,36,62,.92), rgba(6,16,30,.95));
+    --mono:"JetBrains Mono","Cascadia Mono",Consolas,"Courier New",monospace;
+    --sans:"Bahnschrift","HarmonyOS Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+  }
+
+  *{box-sizing:border-box;}
+
+  html,body{height:100%;}
+
+  body{
+    margin:0;overflow:hidden;
+    background:
+      radial-gradient(1200px 620px at 50% -10%, rgba(26,120,190,.30), transparent 62%),
+      radial-gradient(900px 520px at 4% 102%, rgba(16,92,132,.24), transparent 62%),
+      radial-gradient(900px 520px at 96% 102%, rgba(24,70,150,.22), transparent 62%),
+      #04070f;
+    color:var(--text);
+    font-family:var(--sans);
+    -webkit-font-smoothing:antialiased;
+  }
+
+  #bgCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:0;opacity:.7;pointer-events:none;}
+
+  /* ================= 顶部时间层 ================= */
+  .time-rail{
+    position:fixed;top:0;left:0;right:0;height:28px;z-index:70;
+    display:flex;align-items:center;gap:18px;padding:0 18px;
+    background:linear-gradient(180deg, rgba(3,10,20,.96), rgba(4,14,26,.72));
+    border-bottom:1px solid rgba(34,230,255,.24);
+    backdrop-filter:blur(10px);
+    font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;color:#5c86a8;
+  }
+  .time-rail::after{
+    content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;
+    background:linear-gradient(90deg,transparent,rgba(34,230,255,.85),transparent);
+    animation:railPulse 4.2s ease-in-out infinite;
+  }
+  @keyframes railPulse{0%,100%{opacity:.25}50%{opacity:1}}
+  .rail-left{display:flex;align-items:center;gap:8px;flex:none;}
+  .rail-left b{color:#d9f6ff;font-weight:600;font-size:11.5px;letter-spacing:.12em;}
+  .rail-left .ms{color:#3f6d8e;font-size:10px;width:34px;}
+  .pulse{width:5px;height:5px;background:var(--mint);box-shadow:0 0 8px var(--mint);animation:blink 1.6s infinite;}
+  .rail-center{flex:1;display:flex;align-items:center;gap:10px;min-width:0;}
+  .rail-center span{flex:none;color:#456a88;}
+  .day-track{position:relative;flex:1;height:3px;background:rgba(60,150,210,.16);min-width:60px;overflow:visible;}
+  .day-track i{position:absolute;inset:0 auto 0 0;width:0;background:linear-gradient(90deg,rgba(34,230,255,.35),#22e6ff);box-shadow:0 0 10px rgba(34,230,255,.7);transition:width 1s linear;}
+  .day-track b{position:absolute;top:50%;left:0;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%;background:#eafcff;box-shadow:0 0 10px #22e6ff;transition:left 1s linear;}
+  .rail-center > b{color:#9fd8f2;font-weight:500;}
+  .rail-right{display:flex;align-items:center;gap:8px;flex:none;}
+  .rail-right b{color:#b9e4f7;font-weight:500;}
+  .live-mini{display:flex;align-items:center;gap:5px;flex:none;color:#7fffc0;letter-spacing:.14em;}
+  .live-mini i{width:5px;height:5px;border-radius:50%;background:var(--mint);box-shadow:0 0 8px var(--mint);animation:blink 1.4s infinite;}
+  .live-mini b{color:#d6ffe9;font-weight:600;letter-spacing:.05em;}
+
+  /* ================= 舞台 ================= */
+  .stage{
+    position:fixed;inset:28px 0 0 0;
+    display:flex;flex-direction:column;
+    gap:clamp(7px,1.1vh,14px);
+    padding:clamp(7px,1.3vh,18px) clamp(10px,1.8vmin,26px) clamp(6px,1vh,12px);
+    z-index:2;overflow:hidden;
+  }
+  .grid-floor{
+    position:absolute;left:-15%;right:-15%;bottom:-120px;height:620px;z-index:0;pointer-events:none;opacity:.42;
+    background-image:
+      linear-gradient(rgba(34,230,255,.13) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(34,230,255,.09) 1px, transparent 1px);
+    background-size:92px 64px;
+    transform:perspective(700px) rotateX(74deg);
+    transform-origin:bottom center;
+    -webkit-mask-image:linear-gradient(transparent 0%, #000 62%);
+    mask-image:linear-gradient(transparent 0%, #000 62%);
+    animation:floorMove 7s linear infinite;
+  }
+  @keyframes floorMove{to{background-position:0 64px, 0 0;}}
+  .stage > *{position:relative;z-index:2;}
+  .stage > .grid-floor{position:absolute;z-index:0;}
+
+  /* ================= 顶栏 ================= */
+  .hud-header{
+    position:relative;flex:none;height:clamp(62px,8vh,98px);
+    display:flex;align-items:center;justify-content:space-between;
+    padding:0 clamp(12px,1.5vw,22px);
+    border:1px solid var(--line);
+    background:
+      linear-gradient(90deg, rgba(34,230,255,.09), transparent 26%, transparent 74%, rgba(34,230,255,.07)),
+      linear-gradient(180deg, rgba(9,26,46,.95), rgba(5,14,26,.72));
+    box-shadow:0 18px 50px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.05);
+    overflow:hidden;
+  }
+  .hud-header::after{
+    content:"";position:absolute;left:0;right:0;bottom:0;height:1px;
+    background:linear-gradient(90deg,transparent,rgba(34,230,255,.75),transparent);
+    animation:headPulse 3.6s ease-in-out infinite;
+  }
+  @keyframes headPulse{0%,100%{opacity:.25}50%{opacity:1}}
+  .hud-header::before{
+    content:"";position:absolute;top:0;bottom:0;width:220px;
+    background:linear-gradient(90deg,transparent,rgba(34,230,255,.12),transparent);
+    animation:sweep 7s linear infinite;pointer-events:none;
+  }
+  @keyframes sweep{0%{left:-260px}100%{left:100%}}
+
+  .brand{display:flex;align-items:center;gap:12px;flex:none;}
+  .logo{position:relative;width:50px;height:50px;flex:none;display:grid;place-items:center;}
+  .logo .spin{
+    position:absolute;inset:-4px;border-radius:14px;
+    background:conic-gradient(from 0deg, transparent 0deg, rgba(34,230,255,.85) 60deg, transparent 140deg, transparent 360deg);
+    animation:spin 3.4s linear infinite;filter:blur(1px);opacity:.9;
+  }
+  .logo .core{
+    position:absolute;inset:0;border-radius:12px;
+    background:linear-gradient(160deg,#0b2036,#061423);
+    border:1px solid rgba(34,230,255,.45);
+    box-shadow:inset 0 0 18px rgba(34,230,255,.18);
+    display:grid;place-items:center;
+    font-family:var(--mono);font-size:14px;font-weight:700;color:var(--cyan);
+    text-shadow:0 0 14px rgba(34,230,255,.8);letter-spacing:.04em;
+  }
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .brand-txt b{display:block;font-size:clamp(13px,1.6vmin,24px);letter-spacing:.16em;color:#eaf8ff;font-weight:600;}
+  .brand-txt span{display:block;margin-top:4px;font-family:var(--mono);font-size:9.5px;letter-spacing:.22em;color:#4c7899;}
+
+  .title-block{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;pointer-events:none;}
+  .title-block h1{
+    margin:0;font-size:clamp(19px,3.1vmin,48px);font-weight:700;letter-spacing:.24em;
+    background:linear-gradient(180deg,#ffffff 6%,#a9ecff 52%,#39a8d8 100%);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(0 0 26px rgba(34,230,255,.45));
+  }
+  .title-block .en{
+    margin-top:6px;font-family:var(--mono);font-size:10px;letter-spacing:.3em;color:#5b8cb0;
+    display:flex;align-items:center;justify-content:center;gap:12px;
+  }
+  .title-block .en i{display:block;width:52px;height:1px;background:linear-gradient(90deg,transparent,rgba(34,230,255,.7));}
+  .title-block .en i:last-child{background:linear-gradient(90deg,rgba(34,230,255,.7),transparent);}
+
+  .hud-tools{display:flex;align-items:center;gap:10px;margin-left:auto;flex:none;}
+  .src-pill{
+    display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 11px;flex:none;
+    border:1px solid rgba(77,255,168,.38);background:rgba(77,255,168,.08);
+    color:#8dffc9;font-family:var(--mono);font-size:10px;letter-spacing:.1em;cursor:pointer;
+    border-radius:2px;transition:.2s;white-space:nowrap;
+  }
+  .src-pill i{width:6px;height:6px;border-radius:50%;background:currentColor;box-shadow:0 0 9px currentColor;animation:blink 1.4s ease-in-out infinite;}
+  .src-pill:hover{background:rgba(77,255,168,.16);border-color:rgba(77,255,168,.7);}
+  .src-pill.snap{border-color:rgba(255,200,87,.42);background:rgba(255,200,87,.08);color:#ffd98a;}
+  .src-pill.snap:hover{background:rgba(255,200,87,.16);border-color:rgba(255,200,87,.75);}
+  .src-pill.syncing{border-color:rgba(34,230,255,.42);background:rgba(34,230,255,.08);color:#9fd8f2;}
+  .src-pill.cache{border-color:rgba(34,230,255,.42);background:rgba(34,230,255,.08);color:#9fd8f2;}
+  .src-pill.err{border-color:rgba(255,92,122,.45);background:rgba(255,92,122,.09);color:#ff9db0;}
+  .src-pill.err i{animation:none;}
+  .clock-box{display:flex;align-items:baseline;gap:9px;padding-right:14px;border-right:1px solid rgba(60,150,210,.22);}
+  .clock-box b{
+    font-family:var(--mono);font-size:clamp(15px,1.95vmin,32px);letter-spacing:.06em;color:#eafaff;font-weight:600;
+    text-shadow:0 0 18px rgba(34,230,255,.45);font-variant-numeric:tabular-nums;
+  }
+  .clock-box span{font-size:11px;color:#5f88aa;letter-spacing:.06em;white-space:nowrap;}
+
+  .live-pill{
+    display:flex;align-items:center;gap:7px;height:32px;padding:0 11px;
+    border:1px solid rgba(77,255,168,.32);background:rgba(77,255,168,.07);
+    font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:#7fffc0;white-space:nowrap;
+  }
+  .live-pill i{width:6px;height:6px;border-radius:50%;background:var(--mint);box-shadow:0 0 10px var(--mint);animation:blink 1.4s ease-in-out infinite;}
+  .live-pill b{color:#d6ffe9;font-weight:600;letter-spacing:.06em;}
+  @keyframes blink{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.8)}}
+
+  .ring-wrap{position:relative;width:38px;height:38px;flex:none;}
+  .ring-wrap svg{transform:rotate(-90deg);}
+  .ring-wrap circle{fill:none;stroke-width:2.4;}
+  .ring-wrap .track{stroke:rgba(60,150,210,.22);}
+  .ring-wrap .bar{stroke:var(--cyan);stroke-linecap:round;filter:drop-shadow(0 0 5px rgba(34,230,255,.8));transition:stroke-dashoffset .9s linear;}
+  .ring-wrap span{position:absolute;inset:0;display:grid;place-items:center;font-family:var(--mono);font-size:9.5px;color:#9fd8f2;}
+
+  .btn{
+    position:relative;overflow:hidden;
+    display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 12px;
+    border:1px solid rgba(34,230,255,.3);
+    background:linear-gradient(180deg, rgba(20,52,82,.9), rgba(9,24,42,.9));
+    color:#bfe9ff;font-size:12px;letter-spacing:.06em;font-family:var(--sans);
+    cursor:pointer;border-radius:3px;transition:border-color .2s, box-shadow .2s, color .2s, transform .1s;
+  }
+  .btn:hover{border-color:rgba(34,230,255,.75);color:#fff;box-shadow:0 0 20px -6px rgba(34,230,255,.9), inset 0 0 14px rgba(34,230,255,.12);}
+  .btn:active{transform:translateY(1px);}
+  .btn svg{width:13px;height:13px;flex:none;}
+  .btn .ico{display:inline-block;transition:transform .5s;}
+  .btn.spinning .ico{animation:spin .8s linear infinite;}
+
+  /* ================= 主网格 ================= */
+  .hud-main{
+    flex:1;min-height:0;
+    display:grid;
+    grid-template-columns:clamp(288px,19.5vw,392px) minmax(0,1fr) clamp(330px,24vw,452px);
+    gap:clamp(8px,1.1vh,15px);
+  }
+
+  .panel{
+    position:relative;display:flex;flex-direction:column;min-height:0;
+    background:var(--panel);
+    border:1px solid var(--line);
+    box-shadow:0 20px 46px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.035);
+    overflow:hidden;
+  }
+  .panel::before{
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background:
+      radial-gradient(420px 180px at 100% 0%, rgba(34,230,255,.09), transparent 70%),
+      linear-gradient(180deg, rgba(255,255,255,.03), transparent 26%);
+  }
+  .cnr{position:absolute;width:12px;height:12px;pointer-events:none;z-index:4;}
+  .cnr.tl{left:-1px;top:-1px;border-left:2px solid rgba(34,230,255,.7);border-top:2px solid rgba(34,230,255,.7);}
+  .cnr.tr{right:-1px;top:-1px;border-right:2px solid rgba(34,230,255,.7);border-top:2px solid rgba(34,230,255,.7);}
+  .cnr.bl{left:-1px;bottom:-1px;border-left:2px solid rgba(34,230,255,.7);border-bottom:2px solid rgba(34,230,255,.7);}
+  .cnr.br{right:-1px;bottom:-1px;border-right:2px solid rgba(34,230,255,.7);border-bottom:2px solid rgba(34,230,255,.7);}
+
+  .panel-head{
+    position:relative;flex:none;height:clamp(36px,4vh,52px);display:flex;align-items:center;gap:9px;
+    padding:0 13px;border-bottom:1px solid rgba(60,150,210,.14);
+  }
+  .panel-head h3{margin:0;font-size:clamp(12px,1.3vmin,19px);font-weight:600;letter-spacing:.13em;color:#d9efff;white-space:nowrap;}
+  .sq{width:3px;height:13px;background:linear-gradient(180deg,var(--cyan),#0a6a92);box-shadow:0 0 12px rgba(34,230,255,.9);flex:none;}
+  .head-meta{margin-left:auto;font-family:var(--mono);font-size:10.5px;color:#5c86a8;letter-spacing:.05em;white-space:nowrap;}
+
+  .mini-btn{
+    flex:none;height:22px;padding:0 8px;display:inline-flex;align-items:center;gap:5px;
+    border:1px solid rgba(34,230,255,.28);background:rgba(9,28,46,.8);
+    color:#8fd4f0;font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;cursor:pointer;
+    transition:.18s;border-radius:2px;
+  }
+  .mini-btn:hover{color:#04121d;background:linear-gradient(180deg,#5ceaff,#18b9d8);border-color:#5ceaff;}
+  .mini-btn svg{width:11px;height:11px;}
+
+  /* ================= 左：客户 / 订单列表 ================= */
+  .seg{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:10px 12px 6px;}
+  .seg-btn{
+    height:28px;display:grid;place-items:center;cursor:pointer;
+    border:1px solid rgba(60,150,210,.2);background:rgba(8,22,38,.7);
+    color:#7fa6c4;font-size:11.5px;letter-spacing:.06em;font-family:var(--sans);
+    transition:.18s;border-radius:2px;
+  }
+  .seg-btn:hover{color:#cbeaff;border-color:rgba(34,230,255,.45);}
+  .seg-btn.active{color:#04121d;background:linear-gradient(180deg,#5ceaff,#18b9d8);border-color:#5ceaff;font-weight:600;box-shadow:0 0 16px -4px rgba(34,230,255,.85);}
+  .seg-btn b{font-family:var(--mono);font-size:9.5px;margin-left:4px;opacity:.8;font-weight:500;}
+
+  .search-wrap{position:relative;flex:none;padding:6px 12px 4px;}
+  .search-wrap input{
+    width:100%;height:30px;padding:0 30px 0 10px;
+    background:rgba(4,14,26,.8);border:1px solid rgba(60,150,210,.22);
+    color:#d6efff;font-size:12px;font-family:var(--sans);letter-spacing:.05em;
+    border-radius:3px;outline:none;transition:.2s;
+  }
+  .search-wrap input::placeholder{color:#486a87;}
+  .search-wrap input:focus{border-color:rgba(34,230,255,.6);box-shadow:0 0 0 3px rgba(34,230,255,.08);}
+  .search-wrap .si{position:absolute;right:21px;top:50%;transform:translateY(-45%);color:#4d7c9f;font-size:13px;pointer-events:none;}
+
+  .sort-chips{flex:none;display:flex;gap:6px;padding:4px 12px 8px;}
+  .chip{
+    flex:1;height:24px;display:grid;place-items:center;cursor:pointer;
+    border:1px solid rgba(60,150,210,.16);background:rgba(8,22,38,.6);
+    color:#7fa6c4;font-size:10.5px;letter-spacing:.05em;border-radius:2px;transition:.18s;
+  }
+  .chip:hover{color:#cbeaff;border-color:rgba(34,230,255,.4);}
+  .chip.active{color:#04121d;background:linear-gradient(180deg,#8fecff,#33c6e0);border-color:#8fecff;font-weight:600;}
+
+  .scope-list{
+    flex:1;min-height:0;overflow-y:auto;padding:0 12px 10px;
+    display:flex;flex-direction:column;gap:6px;
+    scrollbar-width:thin;scrollbar-color:rgba(34,230,255,.3) transparent;
+  }
+  .scope-list::-webkit-scrollbar{width:5px;}
+  .scope-list::-webkit-scrollbar-thumb{background:rgba(34,230,255,.28);border-radius:9px;}
+  .scope-list::-webkit-scrollbar-track{background:transparent;}
+
+  .row{
+    position:relative;overflow:hidden;flex:none;width:100%;text-align:left;cursor:pointer;
+    display:grid;grid-template-columns:26px minmax(0,1fr) auto;align-items:center;gap:9px;
+    padding:8px 10px;
+    border:1px solid rgba(60,150,210,.13);
+    background:linear-gradient(90deg, rgba(12,32,54,.6), rgba(8,20,36,.4));
+    transition:transform .18s ease, border-color .18s, background .18s, box-shadow .18s;
+    animation:rowIn .34s both;
+    font-family:var(--sans);color:inherit;border-radius:2px;
+  }
+  @keyframes rowIn{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:none}}
+  .row:hover{transform:translateX(2px);border-color:rgba(34,230,255,.42);box-shadow:-2px 0 0 0 rgba(34,230,255,.5);}
+  .row.active{
+    background:linear-gradient(90deg, rgba(20,118,168,.48), rgba(9,38,64,.55));
+    border-color:rgba(34,230,255,.6);box-shadow:inset 0 0 20px rgba(34,230,255,.1);
+  }
+  .row.active::before{
+    content:"";position:absolute;left:0;top:0;bottom:0;width:2px;
+    background:linear-gradient(180deg,var(--cyan),var(--mint));box-shadow:0 0 10px var(--cyan);
+  }
+  .row-rank{font-family:var(--mono);font-size:10px;color:#4b7799;letter-spacing:.03em;text-align:center;}
+  .row-main{min-width:0;}
+  .row-name{font-size:12.5px;color:#dcefff;letter-spacing:.02em;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .row-sub{font-family:var(--mono);font-size:9px;color:#4b7293;margin-top:2px;letter-spacing:.06em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .row-bar{margin-top:5px;height:2px;background:rgba(60,150,210,.16);overflow:hidden;border-radius:2px;}
+  .row-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#22e6ff,#4dffa8);transition:width .8s cubic-bezier(.2,.8,.2,1);}
+  .row-right{display:flex;flex-direction:column;align-items:flex-end;gap:3px;}
+  .row-amt{font-family:var(--mono);font-size:12px;color:#eafaff;font-weight:600;letter-spacing:-.01em;white-space:nowrap;}
+  .row-tag{
+    font-family:var(--mono);font-size:8.5px;letter-spacing:.08em;padding:1px 5px;
+    border:1px solid rgba(60,150,210,.3);color:#7ba3c2;white-space:nowrap;
+  }
+  .row-tag.risk{color:#ffb0bf;border-color:rgba(255,92,122,.45);background:rgba(255,92,122,.08);}
+  .row-tag.ok{color:#8dffc9;border-color:rgba(77,255,168,.4);background:rgba(77,255,168,.07);}
+  .row-tag.miss{color:#ffd98a;border-color:rgba(255,200,87,.4);background:rgba(255,200,87,.07);}
+  .row-tag.wait{color:#9fd8f2;border-color:rgba(34,230,255,.35);}
+
+  .left-foot{flex:none;padding:8px 12px 10px;border-top:1px solid rgba(60,150,210,.14);}
+  .link-row{display:flex;align-items:center;justify-content:space-between;font-size:10.5px;color:#5d87a8;letter-spacing:.05em;}
+  .link-row b{font-family:var(--mono);color:#9fe0ff;font-weight:500;}
+  .lat-track{margin-top:7px;height:2px;background:rgba(60,150,210,.14);overflow:hidden;}
+  .lat-track i{display:block;height:100%;width:6%;background:linear-gradient(90deg,#22e6ff,#4dffa8);box-shadow:0 0 10px rgba(34,230,255,.7);transition:width .6s ease;}
+  .foot-note{margin-top:7px;font-size:9px;line-height:1.5;color:#40607c;letter-spacing:.02em;}
+
+  /* ================= 中列 ================= */
+  .col-center{display:flex;flex-direction:column;gap:clamp(8px,1.1vh,15px);min-height:0;position:relative;}
+
+  .hero{
+    flex:none;min-height:clamp(152px,18.5vh,268px);
+    display:grid;grid-template-columns:minmax(0,1fr) clamp(300px,25vw,600px);gap:16px;
+    padding:clamp(11px,1.7vh,20px) clamp(13px,1.5vw,22px);
+    background:
+      radial-gradient(520px 220px at 0% 50%, rgba(34,230,255,.13), transparent 70%),
+      linear-gradient(160deg, rgba(14,40,68,.94), rgba(6,16,30,.94));
+  }
+  .hero::after{
+    content:"";position:absolute;left:0;bottom:0;height:1px;width:100%;
+    background:linear-gradient(90deg,rgba(34,230,255,.8),transparent 60%);
+  }
+  .hero-main{display:flex;flex-direction:column;min-width:0;}
+  .hero-eyebrow{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:10px;letter-spacing:.18em;color:#5f92b6;white-space:nowrap;overflow:hidden;}
+  .hero-eyebrow .blip{width:5px;height:5px;background:var(--cyan);box-shadow:0 0 10px var(--cyan);animation:blink 1.2s infinite;flex:none;}
+  .hero-eyebrow b{color:#9fd8f2;font-weight:500;letter-spacing:.08em;}
+  .hero h2{
+    margin:clamp(5px,1vh,11px) 0 0;font-size:clamp(21px,3.2vmin,44px);font-weight:700;letter-spacing:.05em;line-height:1.12;
+    color:#f2fbff;text-shadow:0 0 32px rgba(34,230,255,.35);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .hero-tags{display:flex;align-items:center;gap:7px;margin-top:calc(clamp(6px,1vh,11px));flex-wrap:wrap;}
+  .tag{
+    display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;
+    font-size:10.5px;color:#7ba3c2;border:1px solid rgba(60,150,210,.2);background:rgba(8,24,40,.6);
+    letter-spacing:.03em;
+  }
+  .tag b{font-family:var(--mono);color:#cfeeff;font-weight:500;}
+  .tag.warn{color:#ffd98a;border-color:rgba(255,200,87,.35);background:rgba(255,200,87,.07);}
+  .tag.crit{color:#ffb0bf;border-color:rgba(255,92,122,.4);background:rgba(255,92,122,.08);}
+  .pill{
+    display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;
+    font-size:10.5px;letter-spacing:.06em;border:1px solid rgba(77,255,168,.4);
+    background:rgba(77,255,168,.1);color:#8dffc9;
+  }
+  .pill i{width:5px;height:5px;border-radius:50%;background:var(--lime,#4dffa8);box-shadow:0 0 8px var(--mint);}
+  .pill.off{border-color:rgba(255,92,122,.45);background:rgba(255,92,122,.1);color:#ff9db0;}
+  .pill.off i{background:var(--red);box-shadow:0 0 8px rgba(255,92,122,.7);}
+  .pill.wait{border-color:rgba(255,200,87,.45);background:rgba(255,200,87,.1);color:#ffd98a;}
+  .pill.wait i{background:var(--amber);box-shadow:0 0 8px var(--amber);}
+
+  /* 时间轴：签订 → 截止 → 今天 */
+  .timeline{margin-top:auto;padding-top:clamp(8px,1.3vh,14px);}
+  .tl-head{display:flex;align-items:baseline;justify-content:space-between;font-family:var(--mono);font-size:9.5px;color:#54799a;letter-spacing:.1em;}
+  .tl-head b{color:#9fd8f2;font-weight:500;letter-spacing:.06em;}
+  .tl-track{position:relative;height:5px;margin-top:9px;background:rgba(60,150,210,.16);overflow:visible;}
+  .tl-fill{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#1b8fb8,#22e6ff 70%,#4dffa8);box-shadow:0 0 12px rgba(34,230,255,.6);transition:width 1.1s cubic-bezier(.2,.8,.2,1);}
+  .tl-over{position:absolute;top:0;bottom:0;width:0;background:repeating-linear-gradient(90deg,rgba(255,92,122,.85) 0 4px, rgba(255,92,122,.25) 4px 8px);}
+  .tl-node{position:absolute;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;background:#04121d;border:2px solid #22e6ff;border-radius:50%;box-shadow:0 0 10px rgba(34,230,255,.8);}
+  .tl-node.end{border-color:#4dffa8;box-shadow:0 0 10px rgba(77,255,168,.8);}
+  .tl-today{position:absolute;top:-9px;bottom:-9px;width:2px;background:#ff5c7a;box-shadow:0 0 12px rgba(255,92,122,.9);}
+  .tl-today::after{content:"今天";position:absolute;top:-14px;left:50%;transform:translateX(-50%);font-family:var(--mono);font-size:8.5px;color:#ff9db0;letter-spacing:.08em;white-space:nowrap;}
+  .tl-labels{display:flex;justify-content:space-between;margin-top:9px;font-family:var(--mono);font-size:9px;color:#4a6c8b;letter-spacing:.04em;}
+  .tl-labels b{color:#8fc4e2;font-weight:500;}
+
+  .kpi-row{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;align-content:center;}
+  .kpi{
+    position:relative;overflow:hidden;padding:11px 12px 10px;
+    border:1px solid rgba(60,150,210,.16);
+    background:linear-gradient(180deg, rgba(16,44,72,.6), rgba(6,18,32,.4));
+    transition:border-color .2s, box-shadow .2s, transform .2s;
+  }
+  .kpi:hover{border-color:rgba(34,230,255,.5);transform:translateY(-2px);box-shadow:0 12px 26px -14px rgba(34,230,255,.9);}
+  .kpi::before{content:"";position:absolute;left:0;top:0;height:2px;width:34%;background:linear-gradient(90deg,var(--cyan),transparent);}
+  .kpi .k-label{font-size:10.5px;color:#84a9c6;letter-spacing:.05em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .kpi .k-val{
+    margin-top:clamp(5px,.9vh,9px);font-family:var(--mono);font-size:clamp(17px,2.4vmin,34px);font-weight:600;color:#fff;line-height:1.05;
+    text-shadow:0 0 22px rgba(34,230,255,.4);letter-spacing:-.02em;white-space:nowrap;
+  }
+  .kpi .k-unit{font-family:var(--sans);font-size:10px;color:#6fa6c8;margin-left:5px;letter-spacing:.03em;white-space:nowrap;}
+  .kpi .k-sub{margin-top:7px;font-family:var(--mono);font-size:9.5px;color:#5d86a5;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .kpi .k-sub.warn{color:#ffd98a;}
+  .kpi .k-sub.crit{color:#ff9db0;}
+  .kpi .k-bar{margin-top:7px;height:2px;background:rgba(60,150,210,.16);overflow:hidden;}
+  .kpi .k-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#22e6ff,#4dffa8);transition:width .9s cubic-bezier(.2,.8,.2,1);box-shadow:0 0 8px rgba(34,230,255,.8);}
+
+  /* 图表 */
+  .chart-panel{flex:1;min-height:0;}
+  .chart-nav{flex:1;min-width:0;display:flex;align-items:center;gap:5px;margin-left:6px;}
+  .chart-tabs{
+    flex:1;min-width:0;display:flex;gap:5px;overflow-x:auto;padding:0 2px;
+    scrollbar-width:none;cursor:grab;touch-action:pan-x;user-select:none;
+  }
+  .chart-tabs::-webkit-scrollbar{display:none;}
+  .ctab{
+    flex:none;height:22px;padding:0 8px;display:grid;place-items:center;
+    font-size:10.5px;letter-spacing:.03em;color:#7ba6c5;cursor:pointer;
+    border:1px solid rgba(60,150,210,.16);background:rgba(8,24,40,.55);
+    transition:.18s;white-space:nowrap;
+  }
+  .ctab:hover{color:#d4f0ff;border-color:rgba(34,230,255,.45);}
+  .ctab.active{color:#04121d;background:linear-gradient(180deg,#5ceaff,#18b9d8);border-color:#5ceaff;font-weight:600;}
+
+  .chart-body{position:relative;flex:1;min-height:0;padding:8px 8px 6px;}
+  .chart-body canvas{display:block;width:100%;height:100%;}
+  .chart-tip{
+    position:absolute;pointer-events:none;opacity:0;transform:translate(-50%,-112%);
+    padding:6px 9px;background:rgba(5,18,32,.96);border:1px solid rgba(34,230,255,.45);
+    box-shadow:0 10px 26px rgba(0,0,0,.6);font-family:var(--mono);font-size:10.5px;color:#cfeeff;
+    white-space:nowrap;transition:opacity .12s;z-index:3;
+  }
+  .chart-tip b{color:#5ceaff;font-size:12px;}
+  .chart-tip em{font-style:normal;color:#6e97b6;font-size:9.5px;display:block;margin-top:2px;letter-spacing:.05em;}
+
+  .chart-hint{
+    position:absolute;left:12px;bottom:6px;font-family:var(--mono);font-size:9px;
+    color:#3f6584;letter-spacing:.08em;pointer-events:none;
+  }
+
+  .stat-strip{flex:none;height:clamp(46px,5.4vh,70px);display:grid;grid-template-columns:repeat(5,1fr);gap:clamp(6px,.9vh,12px);}
+  .stat{
+    position:relative;display:flex;flex-direction:column;justify-content:center;gap:3px;
+    padding:0 13px;border:1px solid rgba(60,150,210,.16);
+    background:linear-gradient(160deg, rgba(12,34,58,.8), rgba(6,16,30,.7));overflow:hidden;
+  }
+  .stat::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:rgba(34,230,255,.45);}
+  .stat span{font-size:9.5px;color:#6f97b6;letter-spacing:.08em;white-space:nowrap;}
+  .stat b{font-family:var(--mono);font-size:clamp(13px,1.6vmin,20px);font-weight:600;color:#e8f8ff;letter-spacing:.01em;white-space:nowrap;}
+  .stat b i{font-style:normal;font-size:9.5px;color:#6fa6c8;margin-left:3px;font-family:var(--sans);}
+
+  .center-mask{
+    position:absolute;inset:0;z-index:20;display:grid;place-items:center;
+    background:rgba(4,10,20,.55);backdrop-filter:blur(3px);
+    opacity:0;pointer-events:none;transition:opacity .25s;
+  }
+  .center-mask.show{opacity:1;pointer-events:auto;}
+  .loader{display:flex;flex-direction:column;align-items:center;gap:14px;}
+  .loader .lr{
+    width:48px;height:48px;border-radius:50%;
+    border:2px solid rgba(34,230,255,.16);border-top-color:var(--cyan);border-right-color:rgba(34,230,255,.55);
+    animation:spin .9s linear infinite;box-shadow:0 0 26px rgba(34,230,255,.35);
+  }
+  .loader span{font-family:var(--mono);font-size:10.5px;letter-spacing:.2em;color:#7fd4f5;}
+
+  .mask-error{display:none;flex-direction:column;align-items:center;gap:10px;text-align:center;max-width:440px;padding:0 22px;}
+  .mask-error .me-ic{
+    width:36px;height:36px;display:grid;place-items:center;
+    border:1px solid rgba(255,92,122,.6);color:#ff8fa5;font-family:var(--mono);font-size:17px;
+    box-shadow:0 0 24px -8px rgba(255,92,122,.9);
+  }
+  .mask-error .me-title{font-size:14px;color:#ffd2da;letter-spacing:.1em;}
+  .mask-error .me-desc{font-size:11.5px;line-height:1.7;color:#8fa9c0;word-break:break-all;font-family:var(--mono);}
+  .mask-error .btn{margin-top:2px;}
+  .mask-error .me-actions{display:flex;align-items:center;gap:9px;}
+  .btn.ghost{border-color:rgba(60,150,210,.35);background:rgba(10,28,46,.6);color:#8fc4e2;}
+  .btn.ghost:hover{border-color:rgba(255,200,87,.7);color:#ffd98a;box-shadow:0 0 18px -7px rgba(255,200,87,.9);}
+  .mask-error.empty .me-ic{border-color:rgba(34,230,255,.55);color:#7fd4f5;box-shadow:0 0 24px -8px rgba(34,230,255,.85);}
+  .mask-error.empty .me-title{color:#c6ecff;}
+
+  /* ================= 右：AI 研判 + 指标矩阵 ================= */
+  .col-right{display:flex;flex-direction:column;gap:clamp(8px,1.1vh,15px);min-height:0;}
+
+  .ai-panel{flex:1.35;min-height:0;}
+  .ai-body{flex:1;min-height:0;overflow-y:auto;padding:10px 12px 8px;scrollbar-width:thin;scrollbar-color:rgba(34,230,255,.3) transparent;}
+  .ai-body::-webkit-scrollbar{width:5px;}
+  .ai-body::-webkit-scrollbar-thumb{background:rgba(34,230,255,.26);border-radius:9px;}
+
+  .ai-summary{
+    position:relative;padding:10px 11px 11px;margin-bottom:9px;
+    border:1px solid rgba(34,230,255,.22);
+    background:linear-gradient(160deg, rgba(20,70,110,.35), rgba(8,24,40,.5));
+    font-size:11.5px;line-height:1.75;color:#cfe9ff;letter-spacing:.01em;min-height:56px;
+  }
+  .ai-summary::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:linear-gradient(180deg,var(--cyan),transparent);}
+  .ai-summary .caret{display:inline-block;width:6px;height:12px;background:var(--cyan);vertical-align:-1px;animation:blink .9s steps(1) infinite;}
+  @keyframes caretFade{50%{opacity:0}}
+
+  .insight{
+    position:relative;display:grid;grid-template-columns:18px minmax(0,1fr);gap:8px;
+    padding:8px 9px;margin-bottom:7px;
+    border:1px solid rgba(60,150,210,.14);
+    background:linear-gradient(180deg, rgba(12,34,58,.5), rgba(6,18,32,.3));
+    animation:insIn .4s both;
+  }
+  @keyframes insIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+  .insight::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--line);}
+  .insight.crit::before{background:var(--red);box-shadow:0 0 10px rgba(255,92,122,.7);}
+  .insight.warn::before{background:var(--amber);box-shadow:0 0 10px rgba(255,200,87,.6);}
+  .insight.info::before{background:var(--cyan);box-shadow:0 0 10px rgba(34,230,255,.6);}
+  .insight.ok::before{background:var(--mint);box-shadow:0 0 10px rgba(77,255,168,.6);}
+  .ins-ic{
+    width:18px;height:18px;display:grid;place-items:center;font-family:var(--mono);font-size:9.5px;
+    border:1px solid currentColor;color:#7ba3c2;
+  }
+  .insight.crit .ins-ic{color:#ff8fa5;}
+  .insight.warn .ins-ic{color:#ffd98a;}
+  .insight.info .ins-ic{color:#7fd4f5;}
+  .insight.ok .ins-ic{color:#8dffc9;}
+  .ins-title{display:flex;align-items:center;gap:7px;font-size:11.5px;color:#e6f6ff;letter-spacing:.02em;line-height:1.3;}
+  .ins-title b{font-weight:600;}
+  .ins-title .ins-val{margin-left:auto;font-family:var(--mono);font-size:11px;font-weight:600;white-space:nowrap;}
+  .insight.crit .ins-val{color:#ff9db0;}
+  .insight.warn .ins-val{color:#ffd98a;}
+  .insight.info .ins-val{color:#7fd4f5;}
+  .insight.ok .ins-val{color:#8dffc9;}
+  .ins-text{margin-top:3px;font-size:10.5px;line-height:1.62;color:#8fb0c8;letter-spacing:.01em;}
+  .ins-text b{color:#cfe9ff;font-weight:500;font-family:var(--mono);}
+
+  .ai-foot{
+    flex:none;padding:6px 12px 7px;border-top:1px solid rgba(60,150,210,.14);
+    display:flex;align-items:center;gap:10px;
+    font-family:var(--mono);font-size:9px;color:#46688a;letter-spacing:.06em;
+  }
+  .ai-foot b{color:#7fb5d4;font-weight:500;}
+  .ai-foot .dotline{flex:1;height:1px;background:linear-gradient(90deg,rgba(60,150,210,.3),transparent);}
+
+  .metric-panel{flex:.82;min-height:0;}
+  .metric-grid{
+    flex:1;min-height:0;overflow-y:auto;padding:9px;
+    display:grid;grid-template-columns:1fr 1fr;gap:7px;align-content:start;
+    scrollbar-width:thin;scrollbar-color:rgba(34,230,255,.3) transparent;
+  }
+  .metric-grid::-webkit-scrollbar{width:5px;}
+  .metric-grid::-webkit-scrollbar-thumb{background:rgba(34,230,255,.26);}
+  .metric{
+    position:relative;overflow:hidden;padding:6px 8px 5px;
+    border:1px solid rgba(60,150,210,.14);
+    background:linear-gradient(180deg, rgba(14,38,62,.55), rgba(6,18,32,.3));
+    transition:transform .16s, border-color .16s, box-shadow .16s;
+    min-height:clamp(50px,5.2vh,70px);
+  }
+  .metric:hover{transform:translateY(-2px);border-color:rgba(34,230,255,.5);box-shadow:0 12px 24px -14px rgba(34,230,255,.95);}
+  .metric::before{content:"";position:absolute;top:0;left:0;width:100%;height:1px;background:linear-gradient(90deg,rgba(34,230,255,.6),transparent 55%);opacity:.45;}
+  .m-label{font-size:10px;color:#8db0cb;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .m-val{margin-top:3px;font-family:var(--mono);font-size:clamp(12px,1.55vmin,19px);font-weight:600;color:#eefaff;line-height:1.1;letter-spacing:-.01em;white-space:nowrap;}
+  .m-val em{font-style:normal;font-family:var(--sans);font-size:9px;color:#6a9dbd;margin-left:3px;font-weight:400;}
+  .m-delta{margin-top:2px;font-family:var(--mono);font-size:8.5px;color:#5b819e;letter-spacing:.02em;white-space:nowrap;}
+  .m-delta.up{color:#ff9a6a;}
+  .m-delta.dn{color:#4dd0ff;}
+  .m-bar{margin-top:4px;height:2px;background:rgba(60,150,210,.14);overflow:hidden;}
+  .m-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,rgba(34,230,255,.9),rgba(77,255,168,.85));transition:width .8s cubic-bezier(.2,.8,.2,1);}
+  .metric.warn{border-color:rgba(255,92,122,.4);}
+  .metric.warn::before{background:linear-gradient(90deg,rgba(255,92,122,.7),transparent 55%);}
+  .metric.warn .m-val{color:#ffb8c6;}
+
+  /* 内容超出时底部渐隐，提示可滚动 */
+  .ai-body.fade-bottom, .metric-grid.fade-bottom{
+    -webkit-mask-image:linear-gradient(180deg,#000 calc(100% - 26px), transparent);
+    mask-image:linear-gradient(180deg,#000 calc(100% - 26px), transparent);
+  }
+
+  /* ================= 底栏 ================= */
+  .hud-footer{
+    flex:none;height:clamp(32px,3.8vh,50px);display:flex;align-items:center;gap:14px;
+    padding:0 clamp(10px,1.1vw,16px);border:1px solid var(--line);
+    background:linear-gradient(180deg, rgba(8,22,38,.9), rgba(4,12,22,.9));overflow:hidden;
+  }
+  .tick-flag{flex:none;display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:10px;letter-spacing:.16em;color:#5ceaff;padding-right:12px;border-right:1px solid rgba(60,150,210,.22);}
+  .tick-flag i{width:4px;height:4px;background:#5ceaff;box-shadow:0 0 8px #5ceaff;animation:blink 1.1s infinite;}
+  .ticker{flex:1;min-width:0;overflow:hidden;position:relative;height:100%;}
+  .ticker::after{content:"";position:absolute;right:0;top:0;bottom:0;width:70px;background:linear-gradient(90deg,transparent,#040c16);pointer-events:none;}
+  .ticker-track{display:flex;align-items:center;height:100%;width:max-content;animation:marquee 52s linear infinite;}
+  .ticker:hover .ticker-track{animation-play-state:paused;}
+  .tk-group{display:flex;align-items:center;gap:30px;padding-right:30px;}
+  .tk{display:flex;align-items:center;gap:7px;font-size:10.5px;color:#7fa6c4;white-space:nowrap;letter-spacing:.03em;}
+  .tk b{font-family:var(--mono);color:#a9e6ff;font-weight:500;}
+  .tk::before{content:"";width:3px;height:3px;background:rgba(34,230,255,.6);transform:rotate(45deg);flex:none;}
+  @keyframes marquee{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+
+  .hud-hints{flex:none;display:flex;align-items:center;gap:12px;font-family:var(--mono);font-size:9.5px;color:#456a88;letter-spacing:.05em;}
+  .hud-hints kbd{
+    display:inline-block;min-width:15px;padding:1px 4px;margin-right:3px;
+    border:1px solid rgba(60,150,210,.3);border-bottom-width:2px;border-radius:2px;
+    background:rgba(12,32,52,.9);color:#8fc4e2;font-family:var(--mono);font-size:8.5px;text-align:center;
+  }
+
+  /* ================= 订单明细抽屉 ================= */
+  .drawer{
+    position:fixed;top:28px;right:0;bottom:0;width:min(660px,52vw);z-index:80;
+    transform:translateX(102%);transition:transform .32s cubic-bezier(.3,.8,.3,1);
+    display:flex;flex-direction:column;
+    background:linear-gradient(160deg, rgba(9,24,42,.99), rgba(4,12,22,.995));
+    border-left:1px solid rgba(34,230,255,.35);
+    box-shadow:-30px 0 70px rgba(0,0,0,.6);
+  }
+  .drawer.open{transform:none;}
+  .drawer-backdrop{
+    position:fixed;inset:28px 0 0 0;z-index:79;background:rgba(2,7,14,.55);backdrop-filter:blur(2px);
+    opacity:0;pointer-events:none;transition:opacity .3s;
+  }
+  .drawer-backdrop.show{opacity:1;pointer-events:auto;}
+  .dr-head{flex:none;padding:12px 16px 10px;border-bottom:1px solid rgba(60,150,210,.18);}
+  .dr-top{display:flex;align-items:center;gap:9px;}
+  .dr-id{font-family:var(--mono);font-size:12.5px;color:#5ceaff;letter-spacing:.04em;}
+  .dr-close{margin-left:auto;width:26px;height:26px;display:grid;place-items:center;border:1px solid rgba(60,150,210,.28);background:rgba(10,28,46,.8);color:#8fc4e2;cursor:pointer;font-size:14px;line-height:1;border-radius:2px;}
+  .dr-close:hover{color:#04121d;background:#5ceaff;border-color:#5ceaff;}
+  .dr-name{margin-top:7px;font-size:16px;color:#eefaff;letter-spacing:.03em;font-weight:600;}
+  .dr-sub{margin-top:5px;font-family:var(--mono);font-size:10px;color:#5d86a8;letter-spacing:.04em;display:flex;gap:12px;flex-wrap:wrap;}
+  .dr-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px;}
+  .dr-kpi{padding:7px 9px;border:1px solid rgba(60,150,210,.16);background:rgba(10,30,50,.5);}
+  .dr-kpi span{display:block;font-size:9px;color:#6f97b6;letter-spacing:.06em;}
+  .dr-kpi b{display:block;margin-top:3px;font-family:var(--mono);font-size:13px;color:#eafaff;font-weight:600;}
+  .dr-table-wrap{flex:1;min-height:0;overflow:auto;padding:0 16px 16px;scrollbar-width:thin;scrollbar-color:rgba(34,230,255,.3) transparent;}
+  .dr-table-wrap::-webkit-scrollbar{width:6px;}
+  .dr-table-wrap::-webkit-scrollbar-thumb{background:rgba(34,230,255,.26);}
+  table.items{width:100%;border-collapse:collapse;font-size:11px;}
+  table.items th{
+    position:sticky;top:0;z-index:2;background:rgba(7,20,34,.98);
+    padding:7px 6px;text-align:left;font-weight:500;color:#6f97b6;letter-spacing:.05em;
+    border-bottom:1px solid rgba(60,150,210,.25);white-space:nowrap;font-family:var(--mono);font-size:9.5px;
+  }
+  table.items td{padding:6px;border-bottom:1px solid rgba(60,150,210,.09);color:#cfe9ff;vertical-align:top;}
+  table.items td.num{font-family:var(--mono);text-align:right;white-space:nowrap;color:#dff2ff;}
+  table.items td.spec{color:#8fb0c8;font-size:10.5px;}
+  table.items tr:hover td{background:rgba(34,230,255,.05);}
+  .dr-empty{padding:26px 10px;text-align:center;color:#7ba3c2;font-size:11.5px;line-height:1.9;border:1px dashed rgba(60,150,210,.25);margin-top:10px;}
+
+  /* ================= 浮层 ================= */
+  .toasts{position:fixed;left:50%;transform:translateX(-50%);bottom:66px;z-index:99;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;}
+  .toast{
+    position:relative;overflow:hidden;min-width:240px;max-width:400px;display:flex;align-items:flex-start;gap:9px;
+    padding:10px 13px 11px;border:1px solid rgba(34,230,255,.42);background:rgba(6,20,36,.96);
+    box-shadow:0 18px 40px rgba(0,0,0,.6), inset 0 0 24px rgba(34,230,255,.06);
+    animation:tIn .32s cubic-bezier(.2,.9,.3,1) both;
+  }
+  .toast.out{animation:tOut .3s ease forwards;}
+  @keyframes tIn{from{opacity:0;transform:translateX(36px) scale(.96)}}
+  @keyframes tOut{to{opacity:0;transform:translateX(36px)}}
+  .toast .ic{flex:none;width:15px;height:15px;margin-top:1px;border:1px solid currentColor;display:grid;place-items:center;font-size:9px;font-family:var(--mono);}
+  .toast .tx{font-size:12px;line-height:1.5;color:#dff2ff;}
+  .toast .tx small{display:block;margin-top:2px;font-family:var(--mono);font-size:9.5px;color:#6e97b6;letter-spacing:.05em;}
+  .toast .bar{position:absolute;left:0;bottom:0;height:2px;width:100%;background:currentColor;opacity:.6;transform-origin:left;animation:tBar 3s linear forwards;}
+  @keyframes tBar{to{transform:scaleX(0)}}
+  .toast.ok{color:#4dffa8;}
+  .toast.info{color:#22e6ff;}
+  .toast.warn{color:#ffc857;border-color:rgba(255,200,87,.45);}
+  .toast.err{color:#ff5c7a;border-color:rgba(255,92,122,.45);}
+
+  .ripples{position:fixed;inset:0;z-index:98;pointer-events:none;}
+  .rip{position:absolute;width:12px;height:12px;border-radius:50%;transform:translate(-50%,-50%);background:radial-gradient(circle, rgba(34,230,255,.5), rgba(34,230,255,0) 70%);animation:rip .62s ease-out forwards;}
+  @keyframes rip{to{width:140px;height:140px;opacity:0}}
+
+  /* ================= 自适应 ================= */
+  @media (max-width:1720px){
+    .title-block{position:static;transform:none;flex:1;min-width:0;text-align:center;padding:0 12px;}
+    .title-block h1{font-size:clamp(16px,2.2vmin,30px);letter-spacing:.13em;white-space:nowrap;}
+    .title-block .en{display:none;}
+    .hud-header{justify-content:flex-start;gap:12px;}
+    .brand{flex:none;}
+    .hud-tools{margin-left:auto;}
+  }
+  @media (max-width:1600px){
+    .kpi .k-val{font-size:clamp(15px,2vmin,26px);}
+    .kpi .k-unit{font-size:9px;margin-left:4px;}
+  }
+  @media (max-width:1480px){
+    .brand-txt span{display:none;}
+    .hud-hints{display:none;}
+    .hero{grid-template-columns:minmax(0,1fr) clamp(250px,26vw,360px);}
+    .stat-strip{grid-template-columns:repeat(5,1fr);}
+    .kpi .k-sub{display:none;}
+    .kpi{padding:9px 10px 9px;}
+  }
+  @media (max-width:1320px){
+    .hud-tools .live-pill{display:none;}
+    .hud-main{grid-template-columns:clamp(250px,20vw,290px) minmax(0,1fr) clamp(290px,24vw,340px);}
+    .kpi .k-sub{display:none;}
+  }
+  @media (max-width:1180px){
+    .clock-box{display:none;}
+    .brand-txt{display:none;}
+    .hud-main{grid-template-columns:230px minmax(0,1fr) 280px;}
+    .rail-center{display:none;}
+  }
+
+  /* 静态模式（#static）：关闭入场动画，便于截图与低配机 */
+  .no-anim *{animation:none !important;transition:none !important;}
+
+  /* 矮屏（笔记本 1366×768 / 1440×900）：压缩右侧指标卡与研判正文，保证 8 项指标一屏可见 */
+  @media (max-height:960px){
+    .metric{min-height:42px;padding:5px 7px 5px;}
+    .m-label{font-size:9.5px;}
+    .m-val{font-size:13px;margin-top:2px;}
+    .m-val em{font-size:8.5px;}
+    .m-delta{font-size:8px;margin-top:2px;}
+    .m-bar{margin-top:4px;}
+    .ai-summary{font-size:10.8px;line-height:1.68;padding:8px 9px;min-height:0;}
+    .insight{padding:6px 8px;margin-bottom:6px;}
+    .ins-title{font-size:10.8px;}
+    .ins-text{font-size:10px;line-height:1.55;}
+    .hero-tags .tag{height:20px;font-size:10px;}
+  }
+</style>
+</head>
+
+<body>
+<canvas id="bgCanvas"></canvas>
+
+<!-- 顶部时间层：系统时间 / 今日进度 / 数据快照 -->
+<div class="time-rail" id="timeRail">
+  <div class="rail-left">
+    <i class="pulse"></i><span>SYS</span><b id="railClock">--:--:--</b><span class="ms" id="railMs">.000</span>
+  </div>
+  <div class="rail-center">
+    <span>今日进度</span>
+    <div class="day-track"><i id="dayFill"></i><b id="dayPin"></b></div>
+    <b id="dayPct">0.0%</b>
+  </div>
+  <div class="rail-right">
+    <span class="live-mini"><i></i>LIVE <b id="liveMeta">-- 单</b></span>
+    <span>快照</span><b id="railSnap">--</b><span>会话</span><b id="railUptime">00:00:00</b>
+  </div>
+</div>
+
+<div class="stage" id="stage">
+  <div class="grid-floor"></div>
+
+  <header class="hud-header">
+    <div class="brand">
+      <div class="logo"><div class="spin"></div><div class="core">CO</div></div>
+      <div class="brand-txt">
+        <b>智造订单中枢</b>
+        <span>ZCGD · CONTRACT INTELLIGENCE HUB</span>
+      </div>
+    </div>
+
+    <div class="title-block">
+      <h1>合同订单智能分析中心</h1>
+      <div class="en"><i></i>CONTRACT · ORDER · DELIVERY ANALYTICS<i></i></div>
+    </div>
+
+    <div class="hud-tools">
+      <button class="src-pill" id="srcPill" type="button" title="数据来源，点击重新同步">
+        <i></i><span id="srcPillText">同步中</span>
+      </button>
+      <div class="clock-box">
+        <b id="clock">--:--:--</b>
+        <span id="date">----</span>
+      </div>
+      <div class="ring-wrap" title="自动刷新倒计时">
+        <svg width="38" height="38" viewBox="0 0 38 38">
+          <circle class="track" cx="19" cy="19" r="15"></circle>
+          <circle class="bar" id="ringProgress" cx="19" cy="19" r="15" stroke-dasharray="94.2" stroke-dashoffset="0"></circle>
+        </svg>
+        <span id="ringText">60</span>
+      </div>
+      <button class="btn" id="refreshBtn" type="button" title="重新计算研判 (R)">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M21 12a9 9 0 1 1-2.6-6.4"></path><path d="M21 3v6h-6"></path>
+        </svg>
+        刷新
+      </button>
+      <button class="btn" id="exportBtn" type="button" title="导出当前范围订单明细 (E)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M12 3v12"></path><path d="M7 10l5 5 5-5"></path><path d="M4 21h16"></path>
+        </svg>
+        导出
+      </button>
+      <button class="btn" id="fsBtn" type="button" title="全屏 (F)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M4 9V4h5"></path><path d="M20 9V4h-5"></path><path d="M4 15v5h5"></path><path d="M20 15v5h-5"></path>
+        </svg>
+        全屏
+      </button>
+    </div>
+  </header>
+
+  <main class="hud-main">
+    <!-- 左：客户 / 订单 -->
+    <aside class="panel side-left">
+      <i class="cnr tl"></i><i class="cnr tr"></i><i class="cnr bl"></i><i class="cnr br"></i>
+      <div class="panel-head">
+        <span class="sq"></span><h3>客户与订单</h3>
+        <span class="head-meta" id="listMeta">--</span>
+      </div>
+      <div class="seg" id="segTabs">
+        <button class="seg-btn active" data-mode="customer" type="button">客户 <b id="segCust">0</b></button>
+        <button class="seg-btn" data-mode="order" type="button">订单 <b id="segOrder">0</b></button>
+      </div>
+      <div class="search-wrap">
+        <input id="searchInput" type="text" placeholder="搜索客户 / 订单号 / 负责人" autocomplete="off">
+        <span class="si">⌕</span>
+      </div>
+      <div class="sort-chips" id="sortChips">
+        <button class="chip active" data-sort="amount" type="button">金额</button>
+        <button class="chip" data-sort="count" type="button">单量</button>
+        <button class="chip" data-sort="risk" type="button">超期</button>
+      </div>
+      <div class="scope-list" id="scopeList"></div>
+      <div class="left-foot">
+        <div class="link-row"><span>数据源</span><b id="srcName">合同订单.xlsx · sheet1</b></div>
+        <div class="lat-track"><i id="latencyBar"></i></div>
+        <div class="foot-note" id="footNote">金额口径：标准价格 × 数量（源表小计/合同金额列为空，未参与计算）</div>
+      </div>
+    </aside>
+    <!-- 中：总览 + 图表 -->
+    <section class="col-center">
+      <div class="panel hero">
+        <i class="cnr tl"></i><i class="cnr tr"></i><i class="cnr bl"></i><i class="cnr br"></i>
+        <div class="hero-main">
+          <div class="hero-eyebrow">
+            <span class="blip"></span>SCOPE / <b id="heroScope">全域合同</b>
+          </div>
+          <h2 id="heroName">全域合同</h2>
+          <div class="hero-tags" id="heroTags"></div>
+          <div class="timeline">
+            <div class="tl-head">
+              <span>合同周期</span>
+              <b id="tlMeta">--</b>
+            </div>
+            <div class="tl-track" id="tlTrack">
+              <div class="tl-fill" id="tlFill"></div>
+              <div class="tl-over" id="tlOver"></div>
+              <div class="tl-node" id="tlStart" style="left:0%"></div>
+              <div class="tl-node end" id="tlEnd" style="left:100%"></div>
+              <div class="tl-today" id="tlToday" style="left:100%"></div>
+            </div>
+            <div class="tl-labels">
+              <span>签订 <b id="tlSign">--</b></span>
+              <span>截止 <b id="tlDeadline">--</b></span>
+              <span>今天 <b id="tlNow">--</b></span>
+            </div>
+          </div>
+        </div>
+        <div class="kpi-row" id="kpiRow"></div>
+      </div>
+
+      <div class="panel chart-panel">
+        <i class="cnr tl"></i><i class="cnr tr"></i><i class="cnr bl"></i><i class="cnr br"></i>
+        <div class="panel-head">
+          <span class="sq"></span><h3>结构分析</h3>
+          <div class="chart-nav">
+            <div class="chart-tabs" id="chartTabs"></div>
+          </div>
+          <span class="head-meta" id="chartMeta">--</span>
+        </div>
+        <div class="chart-body" id="chartBody">
+          <canvas id="chart"></canvas>
+          <div class="chart-tip" id="chartTip"></div>
+          <div class="chart-hint" id="chartHint">点击柱体/扇区可下钻</div>
+        </div>
+      </div>
+
+      <div class="stat-strip" id="statStrip"></div>
+
+      <div class="center-mask show" id="centerMask">
+        <div class="loader" id="maskLoader">
+          <div class="lr"></div>
+          <span id="maskText">正在接入接口…</span>
+        </div>
+        <div class="mask-error" id="maskError">
+          <div class="me-ic" id="maskErrorIc">!</div>
+          <div class="me-title" id="maskErrorTitle">接口连接失败</div>
+          <div class="me-desc" id="maskErrorText">--</div>
+          <div class="me-actions">
+            <button class="btn" id="maskRetry" type="button">重试</button>
+            <button class="btn ghost" id="maskIncludeDeleted" type="button" title="临时查看回收站数据（不计入正常统计）">查看回收站数据</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右：AI 研判 + 指标矩阵 -->
+    <div class="col-right">
+      <aside class="panel ai-panel">
+        <i class="cnr tl"></i><i class="cnr tr"></i><i class="cnr bl"></i><i class="cnr br"></i>
+        <div class="panel-head">
+          <span class="sq"></span><h3>AI 智能研判</h3>
+          <span class="head-meta" id="aiMeta">RULES v2</span>
+          <button class="mini-btn" id="regenBtn" type="button" style="margin-left:8px">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <path d="M21 12a9 9 0 1 1-2.6-6.4"></path><path d="M21 3v6h-6"></path>
+            </svg>
+            重算
+          </button>
+        </div>
+        <div class="ai-body" id="aiBody">
+          <div class="ai-summary" id="aiSummary"></div>
+          <div class="insight-list" id="insightList"></div>
+        </div>
+        <div class="ai-foot">
+          <span>生成 <b id="aiTime">--</b></span>
+          <span class="dotline"></span>
+          <span>依据 <b id="aiBasis">--</b></span>
+          <span>置信 <b id="aiConf">--</b></span>
+        </div>
+      </aside>
+
+      <aside class="panel metric-panel">
+        <i class="cnr tl"></i><i class="cnr tr"></i><i class="cnr bl"></i><i class="cnr br"></i>
+        <div class="panel-head">
+          <span class="sq"></span><h3>关键指标矩阵</h3>
+          <span class="head-meta" id="metricMeta">-- 项</span>
+        </div>
+        <div class="metric-grid" id="metricGrid"></div>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="hud-footer">
+    <div class="tick-flag"><i></i>DATA STREAM</div>
+    <div class="ticker">
+      <div class="ticker-track" id="tickerTrack"></div>
+    </div>
+    <div class="hud-hints">
+      <span><kbd>↑</kbd><kbd>↓</kbd>切换</span>
+      <span><kbd>R</kbd>重算</span>
+      <span><kbd>E</kbd>导出</span>
+      <span><kbd>/</kbd>搜索</span>
+      <span><kbd>F</kbd>全屏</span>
+    </div>
+  </footer>
+</div>
+
+<!-- 订单明细 -->
+<div class="drawer-backdrop" id="drawerBackdrop"></div>
+<aside class="drawer" id="drawer">
+  <div class="dr-head">
+    <div class="dr-top">
+      <span class="dr-id" id="drId">--</span>
+      <span class="row-tag" id="drStatus">--</span>
+      <button class="dr-close" id="drClose" type="button" title="关闭 (Esc)">✕</button>
+    </div>
+    <div class="dr-name" id="drCustomer">--</div>
+    <div class="dr-sub" id="drSub"></div>
+    <div class="dr-kpis" id="drKpis"></div>
+  </div>
+  <div class="dr-table-wrap">
+    <table class="items">
+      <thead>
+        <tr>
+          <th style="width:34px">#</th>
+          <th>产品 / 规格</th>
+          <th style="width:92px">型号</th>
+          <th class="num" style="width:86px">单价</th>
+          <th class="num" style="width:64px">数量</th>
+          <th class="num" style="width:92px">金额</th>
+        </tr>
+      </thead>
+      <tbody id="drItems"></tbody>
+    </table>
+    <div class="dr-empty" id="drEmpty" style="display:none">
+      该订单在源表中没有产品明细行<br>（订单级信息完整，金额无法核算）
+    </div>
+  </div>
+</aside>
+
+<div class="toasts" id="toasts"></div>
+<div class="ripples" id="ripples"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ============================================================
+     数据：全部运行时从接口拉取，不落盘、不内联任何业务数据。
+     API 配置由 build_page.py 从 api_config.json 注入。
+     ============================================================ */
+  var API = {"base":"https://shurui.online-office.net/openapi/v1/app/5feb6ffc07e3a9f191d91db3/entry/","entryId":"58485a2fc9979f2739529ace","key":"p9NCQGijhS8yWqkceWdQVDgnsMm7Ru7s","proxyUrl":"","refreshSec":60,"pageSize":300};
+  var ORDERS = [];
+  var CUSTOMERS = [];
+  var TOTALS = { amount: 0, items: 0, customers: 0, owners: 0 };
+
+  var REFRESH_SEC = (API && API.refreshSec) || 60;
+  var T0 = Date.now();
+  var STATIC = /(^|[#&])static/.test(location.hash); // #static：跳过入场动画，便于截图/低配机
+
+  /* ============================ 工具 ============================ */
+  function $(id) { return document.getElementById(id); }
+  function pad(n) { return String(n).padStart(2, "0"); }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function parseDay(s) {
+    if (!s) return null;
+    var m = String(s).match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (!m) return null;
+    return new Date(+m[1], +m[2] - 1, +m[3]);
+  }
+  function todayStart() {
+    var n = new Date();
+    return new Date(n.getFullYear(), n.getMonth(), n.getDate());
+  }
+  function dayDiff(a, b) { return Math.round((b - a) / 86400000); }
+  function fmtInt(n) { return Math.round(n).toLocaleString("zh-CN"); }
+  function fmtPct(x, d) { return (x * 100).toFixed(d === undefined ? 1 : d) + "%"; }
+  function sum(arr, f) { return arr.reduce(function (a, x) { return a + (f ? f(x) : x); }, 0); }
+  function num(v) {
+    if (v === null || v === undefined || v === "") return NaN;
+    var n = Number(String(v).replace(/,/g, "").trim());
+    return isNaN(n) ? NaN : n;
+  }
+  function amtParts(v) {
+    if (!isFinite(v)) return ["0", "万元", 1];
+    if (Math.abs(v) >= 1e8) return [(v / 1e8).toFixed(2), "亿元", 2];
+    if (Math.abs(v) >= 1e4) return [(v / 1e4).toFixed(1), "万元", 1];
+    return [v.toFixed(0), "元", 0];
+  }
+  function fmtAmt(v) { var p = amtParts(v); return p[0] + p[1]; }
+  function fmtAmtTight(v) {
+    if (Math.abs(v) >= 1e8) return (v / 1e8).toFixed(2) + "亿";
+    if (Math.abs(v) >= 1e4) return (v / 1e4).toFixed(v >= 1e6 ? 0 : 1) + "万";
+    return Math.round(v).toLocaleString("zh-CN");
+  }
+  function fmtDate(d) {
+    return d ? d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) : "--";
+  }
+  function fmtClock(d) {
+    return pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
+  }
+  function ellipsis(ctx, text, maxW) {
+    if (ctx.measureText(text).width <= maxW) return text;
+    var s = text;
+    while (s.length > 1 && ctx.measureText(s + "…").width > maxW) s = s.slice(0, -1);
+    return s + "…";
+  }
+
+  var WEEK = ["日", "一", "二", "三", "四", "五", "六"];
+  var STATUS_ORDER = ["待排产", "生产中", "生产完成", "发货中", "已收货"];
+  var STATUS_COLOR = {
+    "待排产": "#ffc857",
+    "生产中": "#9b8cff",
+    "生产完成": "#22e6ff",
+    "发货中": "#4dffa8",
+    "已收货": "#7fa6c4"
+  };
+  var FAMILY_COLORS = ["#22e6ff", "#4dffa8", "#ffc857", "#9b8cff", "#ff5c7a", "#5ceaff", "#ff9a6a", "#8fb0c8", "#b3e5ff"];
+  var WIP = { "待排产": 1, "生产中": 1, "生产完成": 1 };
+
+  /* ============================ 索引 ============================ */
+  var runtime = {
+    source: "empty",       // empty | cache | api
+    fetchedAt: "--",
+    apiError: null,
+    pages: 0,
+    deleted: 0,
+    raw: 0
+  };
+
+  function buildCustomers() {
+    var map = {};
+    ORDERS.forEach(function (o) {
+      var c = map[o.customer];
+      if (!c) {
+        c = map[o.customer] = { name: o.customer, code: o.customerCode, orders: [], amount: 0, items: 0, owners: {}, missing: 0 };
+      }
+      c.orders.push(o);
+      c.amount += o.amount;
+      c.items += o.itemCount;
+      c.owners[o.owner] = (c.owners[o.owner] || 0) + 1;
+      if (o.missing) c.missing++;
+    });
+    return Object.keys(map).map(function (k) { return map[k]; });
+  }
+
+  function setOrders(list) {
+    ORDERS = list || [];
+    ORDERS.forEach(function (o) {
+      o.signD = parseDay(o.signDate);
+      o.endD = parseDay(o.endDate);
+      o.orderD = parseDay(o.orderDate);
+    });
+    CUSTOMERS = buildCustomers();
+    TOTALS = {
+      amount: sum(ORDERS, function (o) { return o.amount; }),
+      items: sum(ORDERS, function (o) { return o.itemCount; }),
+      customers: CUSTOMERS.length,
+      owners: Object.keys(ORDERS.reduce(function (a, o) { a[o.owner] = 1; return a; }, {})).length
+    };
+  }
+
+  /* ============================ 本地缓存（仅浏览器） ============================ */
+  /* 不落盘：所有状态只在内存中，页面内的业务数据全部来自接口 */
+
+  /* ============================ API 取数层 ============================ */
+  /* 字段 id 来自表单字段表（_widget_*），主表 + 订单产品子表单 */
+  var F = {
+    customer: "_widget_1654584090831",
+    customerCode: "_widget_1654584090851",
+    orderNo: "_widget_1654584090942",
+    owner: "_widget_1654584090962",
+    dept: "_widget_1654584090984",
+    sub: "_widget_1654584091544",
+    orderDate: "_widget_1654584092165",
+    amountTotal: "_widget_1654584092181",
+    contractAmount: "_widget_1654584092319",
+    status: "_widget_1796088206616",
+    title: "_widget_1654584092848",
+    signDate: "_widget_1654584092912",
+    endDate: "_widget_1654584092928",
+    subName: "_widget_1654584091572",
+    subCode: "_widget_1654584091573",
+    subSpec: "_widget_1654584091574",
+    subUnit: "_widget_1654584091575",
+    subPrice: "_widget_1654584091576",
+    subQty: "_widget_1654584091577",
+    subAmt: "_widget_1654584091579"
+  };
+
+  var FAMILY_RULES = [
+    [/127\s*\/\s*220/, "超高压 127/220kV"],
+    [/8\.7\s*\/\s*(15|10)/, "中压 8.7/15kV"],
+    [/0\.6\s*\/\s*1/, "低压 0.6/1kV"],
+    [/光伏/, "光伏电缆"],
+    [/光缆/, "光缆"],
+    [/计算机/, "计算机电缆"],
+    [/wdzb1|byj|bvr|\bbv\b/, "布电线 BV/BVR"],
+    [/rvv|rvvp|iec\s*0?2|iec\s*0?6|iec\s*53|\brv\b/, "软电线 RV/RVV"]
+  ];
+
+  function familyOf(name) {
+    var low = String(name || "").toLowerCase().replace(/\s/g, "");
+    for (var i = 0; i < FAMILY_RULES.length; i++) {
+      if (FAMILY_RULES[i][0].test(low)) return FAMILY_RULES[i][1];
+    }
+    return "其他";
+  }
+
+  function seriesOf(spec) {
+    var m = String(spec || "").match(/^\s*([A-Za-z0-9()（）.\-]+)/);
+    return (m ? m[1] : "").toUpperCase() || "未标注";
+  }
+
+  function str(v) { return v == null ? "" : String(v).trim(); }
+  function personName(v) { return v && typeof v === "object" ? str(v.name) : str(v); }
+
+  var deletedSkipped = 0;
+  var includeAll = true;    // A 方案：不按 deleteTime 过滤，全部计入
+
+  /* 判定“已删除”：deleteTime 有值且 deleter 仍在。
+     删除后又恢复的记录，deleteTime 可能被保留但 deleter 会被清空 —— 这种算有效。
+     updater 为 null 时说明只是批量恢复的副作用，不算“被改过”，仍视为已删除。 */
+  function isDeletedRecord(r) {
+    if (!r.deleteTime) return false;
+    if (!(r.deleter && (r.deleter._id || r.deleter.name))) return false;
+    var dt = String(r.deleteTime), ut = String(r.updateTime || "");
+    var upUser = r.updater && (r.updater._id || r.updater.name || r.updater);
+    if (ut && ut > dt && upUser) return false;
+    return true;
+  }
+
+  function normalizeApiRow(r) {
+    if (!includeAll && isDeletedRecord(r)) {
+      deletedSkipped++;
+      return null;
+    }
+    var sub = Array.isArray(r[F.sub]) ? r[F.sub] : [];
+    var items = sub.map(function (s) {
+      var price = num(s[F.subPrice]);
+      var qty = num(s[F.subQty]);
+      var amt = num(s[F.subAmt]);
+      if (isNaN(amt)) amt = (isNaN(price) || isNaN(qty)) ? 0 : price * qty;
+      var name = str(s[F.subName]);
+      var spec = str(s[F.subSpec]);
+      return {
+        p: name || "未命名产品",
+        family: familyOf(name),
+        code: str(s[F.subCode]),
+        spec: spec,
+        series: seriesOf(spec),
+        unit: str(s[F.subUnit]) || "千米",
+        price: isNaN(price) ? 0 : price,
+        qty: isNaN(qty) ? 0 : qty,
+        amt: Math.round(amt * 100) / 100
+      };
+    }).filter(function (i) { return i.p !== "未命名产品" || i.code || i.price || i.qty; });
+
+    var amount = sum(items, function (i) { return i.amt; });
+    var contractAmt = num(r[F.contractAmount]);
+    if (!isNaN(contractAmt) && contractAmt > 0) amount = contractAmt;
+
+    var fams = {};
+    items.forEach(function (i) {
+      fams[i.family] = Math.round(((fams[i.family] || 0) + i.amt) * 100) / 100;
+    });
+
+    return {
+      id: str(r[F.orderNo]) || String(r._id || ""),
+      customer: str(r[F.customer]) || "未填写客户",
+      customerCode: str(r[F.customerCode]),
+      owner: personName(r[F.owner]) || "未分配",
+      dept: personName(r[F.dept]),
+      status: str(r[F.status]) || "未设置",
+      orderDate: str(r[F.orderDate]).slice(0, 10),
+      signDate: str(r[F.signDate]).slice(0, 10),
+      endDate: str(r[F.endDate]).slice(0, 10),
+      title: str(r[F.title]),
+      items: items,
+      amount: Math.round(amount * 100) / 100,
+      qty: Math.round(sum(items, function (i) { return i.qty; }) * 1000) / 1000,
+      itemCount: items.length,
+      families: fams,
+      missing: items.length === 0,
+      _id: String(r._id || ""),
+      _updateTime: str(r.updateTime),
+      _deleted: !!r.deleteTime
+    };
+  }
+
+  function apiReady() {
+    if (!API) return false;
+    if (API.proxyUrl) return true;      // 走代理时 key 在服务端，前端不需要
+    return !!(API.base && API.entryId && API.key);
+  }
+
+  function apiEndpoint() {
+    if (API.proxyUrl) return API.proxyUrl;
+    return API.base.replace(/\/+$/, "") + "/" + API.entryId + "/data";
+  }
+
+  function apiHeaders() {
+    var h = { "Content-Type": "application/json" };
+    if (API.key) h["Authorization"] = "Bearer " + API.key;
+    return h;
+  }
+
+  function apiLabel() {
+    if (API.proxyUrl) return "proxy";
+    return (API.entryId || "").slice(0, 6) + "…";
+  }
+
+  function apiPost(body, timeoutMs) {
+    var url = apiEndpoint();
+    return new Promise(function (resolve, reject) {
+      var ctrl = new AbortController();
+      var timer = setTimeout(function () { ctrl.abort(); }, timeoutMs || 30000);
+      fetch(url, {
+        method: "POST",
+        headers: apiHeaders(),
+        body: JSON.stringify(body),
+        signal: ctrl.signal
+      }).then(function (res) {
+        return res.text().then(function (txt) {
+          var js = null;
+          try { js = txt ? JSON.parse(txt) : null; } catch (e) { js = null; }
+          if (!res.ok) {
+            var err = new Error("HTTP " + res.status);
+            err.status = res.status;
+            err.rateLimited = res.status === 429;
+            throw err;
+          }
+          var code = js && js.code;
+          if (code && code !== 0 && code !== 200) {
+            var e2 = new Error("接口返回 code " + code + (js && js.message ? " · " + js.message : ""));
+            e2.code = code;
+            e2.rateLimited = code === 4004;
+            throw e2;
+          }
+          var data = js ? js.data : null;
+          resolve(Array.isArray(data) ? data : (data && Array.isArray(data.list) ? data.list : []));
+        });
+      }).catch(function (err) {
+        reject(err);
+      }).finally(function () {
+        clearTimeout(timer);
+      });
+    });
+  }
+
+  var DEFAULT_PAGE_SIZE = 300;
+  var SORT_KEY = "_widget_1654584092165"; // 下单日期
+
+  /* 翻页拉全量；接口若不分页（无论 limit 都只回同一批），自动停止并去重 */
+  async function fetchAllOrders(onProgress) {
+    var all = [], seen = {}, skip = 0, guard = 0;
+    var size = (API && API.pageSize) || DEFAULT_PAGE_SIZE;
+    deletedSkipped = 0;
+    var sort = {};
+    sort[SORT_KEY] = "desc";
+
+    while (guard++ < 30) {
+      var rows;
+      try {
+        rows = await apiPost({ limit: size, skip: skip, sort: sort });
+      } catch (err) {
+        if (err.rateLimited && guard < 3) {
+          await sleep(1200);
+          guard--;
+          continue;
+        }
+        throw err;
+      }
+      if (!rows.length) break;
+
+      var fresh = 0;
+      rows.forEach(function (r) {
+        var k = String(r._id || r[SORT_KEY] || JSON.stringify(r).slice(0, 80));
+        if (seen[k]) return;
+        seen[k] = 1;
+        all.push(r);
+        fresh++;
+      });
+      runtime.pages = guard;
+      if (onProgress) onProgress(all.length);
+
+      // 本页没有新记录 = 接口不认 skip，停止翻页
+      if (!fresh || rows.length < size) break;
+      skip += size;
+      await sleep(150);
+    }
+
+    var norm = all.map(normalizeApiRow).filter(function (o) { return !!o; });
+    runtime.deleted = deletedSkipped;
+    runtime.raw = all.length;
+    return norm;
+  }
+
+  var syncing = false;
+  var lastSig = "";
+
+  function showLoading(text) {
+    els.mask.classList.add("show");
+    if (els.maskLoader) els.maskLoader.style.display = "";
+    if (els.maskError) els.maskError.style.display = "none";
+    if (text && els.maskText) els.maskText.textContent = text;
+  }
+
+  function showError(msg) {
+    els.mask.classList.add("show");
+    if (els.maskLoader) els.maskLoader.style.display = "none";
+    if (els.maskError) {
+      els.maskError.style.display = "";
+      els.maskError.className = "mask-error";
+    }
+    if (els.maskErrorIc) els.maskErrorIc.textContent = "!";
+    if (els.maskErrorTitle) els.maskErrorTitle.textContent = "接口连接失败";
+    if (els.maskErrorText) els.maskErrorText.textContent = msg || "请检查网络、接口密钥或跨域设置后重试";
+    if (els.maskIncludeDeleted) els.maskIncludeDeleted.style.display = deletedSkipped ? "" : "none";
+    if (els.maskRetry) els.maskRetry.textContent = "重试";
+  }
+
+  /* 接口通了但没有有效数据：这是正常状态，不是错误 */
+  function showEmpty(msg) {
+    els.mask.classList.add("show");
+    if (els.maskLoader) els.maskLoader.style.display = "none";
+    if (els.maskError) {
+      els.maskError.style.display = "";
+      els.maskError.className = "mask-error empty";
+    }
+    if (els.maskErrorIc) els.maskErrorIc.textContent = "◌";
+    if (els.maskErrorTitle) els.maskErrorTitle.textContent = "接口已连通 · 暂无有效数据";
+    if (els.maskErrorText) els.maskErrorText.textContent = msg || "新建或恢复订单后，页面会在 60 秒内自动刷新";
+    if (els.maskRetry) els.maskRetry.textContent = "立即刷新";
+    if (els.maskIncludeDeleted) els.maskIncludeDeleted.style.display = deletedSkipped ? "" : "none";
+  }
+
+  function hideMask() {
+    els.mask.classList.remove("show");
+  }
+
+  async function refreshFromApi(opts) {
+    opts = opts || {};
+    if (!apiReady()) {
+      if (opts.toast) toast("warn", "未配置接口", "请在 api_config.json 填 base / entryId");
+      showError("未配置接口地址（api_config.json）");
+      return;
+    }
+    if (syncing) return;
+    syncing = true;
+    els.refreshBtn.classList.add("spinning");
+    if (els.srcPill) {
+      els.srcPill.className = "src-pill syncing";
+      els.srcPillText.textContent = "同步中…";
+    }
+    if (!ORDERS.length) showLoading("正在接入接口…");
+
+    var t0 = performance.now();
+    try {
+      var rows = await fetchAllOrders(function (n) {
+        if (!ORDERS.length) showLoading("已获取 " + n + " 条…");
+      });
+      if (!rows.length) {
+        // 接口通了但全是回收站数据：正常空态，不算错误
+        runtime.source = "api";
+        runtime.apiError = null;
+        var nt = new Date();
+        runtime.fetchedAt = nt.getFullYear() + "-" + pad(nt.getMonth() + 1) + "-" + pad(nt.getDate()) +
+          " " + fmtClock(nt);
+        setOrders([]);
+        lastSig = "empty";
+        renderAll({ animate: false });
+        updateMeta();
+        showEmpty(deletedSkipped
+          ? "接口共返回 " + runtime.raw + " 条记录，其中 " + deletedSkipped + " 条已删除（deleteTime 非空），有效 0 条。" +
+            "请在表单中恢复或新建订单，页面每 " + REFRESH_SEC + " 秒自动重试。"
+          : "接口已连通，当前没有订单，页面每 " + REFRESH_SEC + " 秒自动重试。");
+        if (opts.toast !== false) {
+          toast("warn", "接口已连通 · 暂无有效数据",
+            deletedSkipped ? "回收站 " + deletedSkipped + " 条已忽略" : "");
+        }
+        return;
+      }
+      var sig = rows.length + "|" + Math.round(sum(rows, function (o) { return o.amount; }));
+      var now = new Date();
+      runtime.fetchedAt = now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate()) +
+        " " + fmtClock(now);
+      runtime.source = "api";
+      runtime.apiError = null;
+
+      // 自动刷新且数据没变：只更新时间，不重绘，避免打断正在看的视图
+      if (sig === lastSig && opts.auto) {
+        updateMeta();
+        hideMask();
+        return;
+      }
+      lastSig = sig;
+
+      var prev = state.scope;
+      setOrders(rows);
+      state.scope = prev && ORDERS.some(function (o) { return o.customer === prev; }) ? prev : null;
+      renderAll({ animate: !opts.auto });
+      updateMeta();
+      hideMask();
+      if (opts.toast !== false) {
+        toast("ok", "已同步 " + rows.length + " 单实时数据",
+          Math.round(performance.now() - t0) + " ms · " + runtime.pages + " 次请求 · 接口直连");
+      }
+    } catch (err) {
+      runtime.apiError = (err && err.message) || String(err);
+      updateMeta();
+      if (ORDERS.length) hideMask();
+      else showError(runtime.apiError);
+      if (opts.toast !== false) {
+        toast("err", "接口请求失败",
+          ORDERS.length ? runtime.apiError + " · 继续显示上次数据" : runtime.apiError);
+      }
+      console.error("[api]", err);
+    } finally {
+      syncing = false;
+      els.refreshBtn.classList.remove("spinning");
+      updateMeta();
+    }
+  }
+
+  function updateMeta() {
+    var isApi = runtime.source === "api";
+    var isCache = runtime.source === "cache";
+
+    els.srcName.textContent = isApi
+      ? "接口 · " + apiLabel() + " · " + runtime.fetchedAt.slice(11)
+      : isCache
+        ? "缓存 · " + runtime.fetchedAt.slice(0, 16)
+        : "未连接";
+    els.railSnap.textContent = isApi ? runtime.fetchedAt.slice(11)
+      : isCache ? runtime.fetchedAt.slice(0, 16) : "--";
+    els.liveMeta.textContent = (ORDERS.length || "--") + " 单";
+    els.footNote.textContent = (isApi ? "接口实时 · " : isCache ? "本地缓存 · " : "") +
+      "金额口径：标准价格 × 数量（接口小计/合同金额为空）" +
+      (runtime.apiError ? " · 上次同步失败：" + runtime.apiError : "");
+
+    if (!els.srcPill) return;
+    var cls = "src-pill", txt, tip;
+    if (isApi) {
+      txt = "API 实时 · " + ORDERS.length + " 单";
+      tip = "接口直连 · " + apiHost() + " · 最近同步 " + runtime.fetchedAt + "（点击重新同步）";
+    } else if (runtime.apiError) {
+      cls += " err";
+      txt = "接口异常";
+      tip = runtime.apiError + "（点击重试）";
+    } else if (isCache) {
+      cls += " cache";
+      txt = "缓存 · " + runtime.fetchedAt.slice(11, 16);
+      tip = "显示本机缓存（" + runtime.fetchedAt + "），正在向接口同步…";
+    } else {
+      cls += " syncing";
+      txt = "接入接口…";
+      tip = "正在从接口拉取数据";
+    }
+    els.srcPill.className = cls;
+    els.srcPillText.textContent = txt;
+    els.srcPill.title = tip;
+  }
+
+  function apiHost() {
+    try { return new URL(API.proxyUrl || API.base).host; } catch (e) { return API.proxyUrl || API.base; }
+  }
+
+  /* ============================ 状态 ============================ */
+  var state = {
+    mode: "customer",
+    sort: "amount",
+    scope: null,          // 客户名；null = 全域
+    chart: "customer",
+    drill: null,          // 品类下钻
+    hover: -1,
+    anim: 0,
+    q: "",
+    list: [],
+    regions: [],
+    aiSeq: 0,
+    lastAmount: 0
+  };
+
+  var els = {
+    railClock: $("railClock"), railMs: $("railMs"), dayFill: $("dayFill"), dayPin: $("dayPin"),
+    dayPct: $("dayPct"), railSnap: $("railSnap"), railUptime: $("railUptime"),
+    clock: $("clock"), date: $("date"), liveMeta: $("liveMeta"),
+    ring: $("ringProgress"), ringText: $("ringText"),
+    listMeta: $("listMeta"), segCust: $("segCust"), segOrder: $("segOrder"),
+    search: $("searchInput"), sortChips: $("sortChips"), scopeList: $("scopeList"),
+    srcName: $("srcName"), latencyBar: $("latencyBar"), footNote: $("footNote"),
+    heroScope: $("heroScope"), heroName: $("heroName"), heroTags: $("heroTags"),
+    tlMeta: $("tlMeta"), tlFill: $("tlFill"), tlOver: $("tlOver"),
+    tlStart: $("tlStart"), tlEnd: $("tlEnd"), tlToday: $("tlToday"),
+    tlSign: $("tlSign"), tlDeadline: $("tlDeadline"), tlNow: $("tlNow"),
+    kpiRow: $("kpiRow"), chartTabs: $("chartTabs"), chart: $("chart"),
+    chartTip: $("chartTip"), chartMeta: $("chartMeta"), chartHint: $("chartHint"),
+    chartBody: $("chartBody"), statStrip: $("statStrip"),
+    aiMeta: $("aiMeta"), aiBody: $("aiBody"), aiSummary: $("aiSummary"), insightList: $("insightList"),
+    aiTime: $("aiTime"), aiBasis: $("aiBasis"), aiConf: $("aiConf"),
+    metricGrid: $("metricGrid"), metricMeta: $("metricMeta"),
+    ticker: $("tickerTrack"), mask: $("centerMask"),
+    maskLoader: $("maskLoader"), maskText: $("maskText"),
+    maskError: $("maskError"), maskErrorIc: $("maskErrorIc"), maskErrorTitle: $("maskErrorTitle"),
+    maskErrorText: $("maskErrorText"), maskRetry: $("maskRetry"),
+    maskIncludeDeleted: $("maskIncludeDeleted"),
+    refreshBtn: $("refreshBtn"), exportBtn: $("exportBtn"), fsBtn: $("fsBtn"), regenBtn: $("regenBtn"),
+    srcPill: $("srcPill"), srcPillText: $("srcPillText"),
+    drawer: $("drawer"), drawerBackdrop: $("drawerBackdrop"), drId: $("drId"), drStatus: $("drStatus"),
+    drCustomer: $("drCustomer"), drSub: $("drSub"), drKpis: $("drKpis"),
+    drItems: $("drItems"), drEmpty: $("drEmpty"), drClose: $("drClose"),
+    toasts: $("toasts"), ripples: $("ripples")
+  };
+
+  /* ============================ 取数范围 ============================ */
+  function scoped() {
+    return state.scope ? ORDERS.filter(function (o) { return o.customer === state.scope; }) : ORDERS;
+  }
+  function scopedItems() {
+    var out = [];
+    scoped().forEach(function (o) { o.items.forEach(function (i) { out.push(i); }); });
+    return out;
+  }
+  function scopeTitle() { return state.scope || "全域合同"; }
+  function isOverdue(o) { return !!o.endD && o.endD < todayStart(); }
+  function overdueDays(o) {
+    if (!o.endD) return 0;
+    return Math.max(0, dayDiff(o.endD, todayStart()));
+  }
+  function isDelivered(o) { return o.status === "已收货"; }
+  /* 风险只看「未签收」：已收货的合同过期不算逾期 */
+  function isRisk(o) { return !isDelivered(o) && isOverdue(o); }
+
+  function groupBy(arr, keyFn) {
+    var map = {};
+    arr.forEach(function (x) {
+      var k = keyFn(x);
+      (map[k] || (map[k] = [])).push(x);
+    });
+    return map;
+  }
+
+  function byStatus(orders) {
+    var map = groupBy(orders, function (o) { return o.status; });
+    var known = STATUS_ORDER.filter(function (s) { return map[s]; });
+    var extra = Object.keys(map).filter(function (s) { return STATUS_ORDER.indexOf(s) < 0; });
+    return known.concat(extra).map(function (s) {
+      var list = map[s];
+      return {
+        label: s,
+        count: list.length,
+        amount: sum(list, function (o) { return o.amount; }),
+        color: STATUS_COLOR[s] || "#7fa6c4"
+      };
+    });
+  }
+
+  function byCustomer(orders) {
+    var map = groupBy(orders, function (o) { return o.customer; });
+    return Object.keys(map).map(function (k) {
+      var list = map[k];
+      return {
+        label: k,
+        count: list.length,
+        amount: sum(list, function (o) { return o.amount; }),
+        items: sum(list, function (o) { return o.itemCount; })
+      };
+    }).sort(function (a, b) { return b.amount - a.amount; });
+  }
+
+  function byOwner(orders) {
+    var map = groupBy(orders, function (o) { return o.owner; });
+    return Object.keys(map).map(function (k) {
+      var list = map[k];
+      return {
+        label: k,
+        count: list.length,
+        amount: sum(list, function (o) { return o.amount; }),
+        items: sum(list, function (o) { return o.itemCount; })
+      };
+    }).sort(function (a, b) { return b.amount - a.amount; });
+  }
+
+  function byFamily(items) {
+    var map = groupBy(items, function (i) { return i.family; });
+    return Object.keys(map).map(function (k) {
+      var list = map[k];
+      return { label: k, amount: sum(list, function (i) { return i.amt; }), count: list.length };
+    }).sort(function (a, b) { return b.amount - a.amount; });
+  }
+
+  function bySeries(items) {
+    var map = groupBy(items, function (i) { return i.series; });
+    return Object.keys(map).map(function (k) {
+      var list = map[k];
+      return { label: k, amount: sum(list, function (i) { return i.amt; }), count: list.length };
+    }).sort(function (a, b) { return b.amount - a.amount; });
+  }
+
+  /* ============================ 表格 / 列表 ============================ */
+  function currentList() {
+    var q = state.q.trim().toLowerCase();
+    if (state.mode === "customer") {
+      var list = CUSTOMERS.filter(function (c) {
+        if (!q) return true;
+        return (c.name + " " + c.code).toLowerCase().indexOf(q) > -1;
+      });
+      list.sort(function (a, b) {
+        if (state.sort === "count") return b.orders.length - a.orders.length || b.amount - a.amount;
+        if (state.sort === "risk") {
+          var ar = a.orders.some(isRisk) ? 1 : 0, br = b.orders.some(isRisk) ? 1 : 0;
+          return br - ar || b.amount - a.amount;
+        }
+        return b.amount - a.amount;
+      });
+      return list;
+    }
+    var os = ORDERS.filter(function (o) {
+      if (!q) return true;
+      return (o.id + " " + o.customer + " " + o.owner).toLowerCase().indexOf(q) > -1;
+    });
+    os.sort(function (a, b) {
+      if (state.sort === "count") return b.itemCount - a.itemCount || b.amount - a.amount;
+      if (state.sort === "risk") return ((isRisk(b) ? overdueDays(b) : -1) - (isRisk(a) ? overdueDays(a) : -1)) || b.amount - a.amount;
+      return b.amount - a.amount;
+    });
+    return os;
+  }
+
+  function renderList() {
+    var list = currentList();
+    state.list = list;
+    els.segCust.textContent = CUSTOMERS.length;
+    els.segOrder.textContent = ORDERS.length;
+    els.listMeta.textContent = list.length + " / " + (state.mode === "customer" ? CUSTOMERS.length : ORDERS.length);
+
+    if (!list.length) {
+      els.scopeList.innerHTML = '<div class="dr-empty" style="margin:14px 0">没有匹配项<br>换个关键词试试</div>';
+      return;
+    }
+
+    if (state.mode === "customer") {
+      var max = list[0].amount || 1;
+      els.scopeList.innerHTML = list.map(function (c, i) {
+        var share = c.amount / (max || 1);
+        var risk = c.orders.some(isRisk);
+        var openCnt = c.orders.filter(function (o) { return !isDelivered(o); }).length;
+        var tag = risk ? '<span class="row-tag risk">超期</span>'
+          : c.amount === 0 ? '<span class="row-tag miss">无金额</span>'
+          : openCnt ? '<span class="row-tag wait">在途</span>' : '<span class="row-tag ok">已签收</span>';
+        return '<button class="row' + (state.scope === c.name ? " active" : "") + '" data-kind="customer" data-key="' + esc(c.name) + '" style="animation-delay:' + Math.min(i * 18, 260) + 'ms">' +
+          '<span class="row-rank">' + pad(i + 1) + '</span>' +
+          '<div class="row-main">' +
+            '<div class="row-name">' + esc(c.name) + '</div>' +
+            '<div class="row-sub">' + c.orders.length + ' 单 · ' + c.items + ' 行 · ' + Object.keys(c.owners).length + ' 负责人</div>' +
+            '<div class="row-bar"><i style="width:' + (share * 100).toFixed(1) + '%"></i></div>' +
+          '</div>' +
+          '<div class="row-right"><span class="row-amt">' + (c.amount ? fmtAmtTight(c.amount) : "—") + '</span>' + tag + '</div>' +
+        '</button>';
+      }).join("");
+    } else {
+      var maxO = list[0].amount || 1;
+      els.scopeList.innerHTML = list.map(function (o, i) {
+        var st = STATUS_COLOR[o.status] || "#7fa6c4";
+        var tagCls = o.missing ? "miss" : (isRisk(o) ? "risk" : (isDelivered(o) ? "ok" : "wait"));
+        var tagTxt = o.missing ? "无明细" : o.status;
+        return '<button class="row" data-kind="order" data-key="' + esc(o.id) + '" style="animation-delay:' + Math.min(i * 18, 260) + 'ms">' +
+          '<span class="row-rank">' + pad(i + 1) + '</span>' +
+          '<div class="row-main">' +
+            '<div class="row-name">' + esc(o.customer) + '</div>' +
+            '<div class="row-sub">' + esc(o.id) + '</div>' +
+            '<div class="row-bar"><i style="width:' + clamp(o.amount / (maxO || 1) * 100, 0, 100).toFixed(1) + '%;background:linear-gradient(90deg,' + st + ',rgba(34,230,255,.7))"></i></div>' +
+          '</div>' +
+          '<div class="row-right"><span class="row-amt">' + (o.amount ? fmtAmtTight(o.amount) : "—") + '</span>' +
+            '<span class="row-tag ' + tagCls + '">' + tagTxt + '</span></div>' +
+        '</button>';
+      }).join("");
+    }
+  }
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  /* ============================ Hero ============================ */
+  function renderHero() {
+    var orders = scoped();
+    var items = scopedItems();
+    var amount = sum(orders, function (o) { return o.amount; });
+    var risk = orders.filter(isRisk);
+    var maxOver = risk.length ? Math.max.apply(null, risk.map(overdueDays)) : 0;
+    var delivered = orders.filter(isDelivered);
+
+    els.heroScope.textContent = state.scope ? "客户 · " + (orders[0] ? orders[0].customerCode : "") : "全域合同";
+    els.heroName.textContent = scopeTitle();
+
+    var tags = [];
+    tags.push('<span class="tag">订单 <b>' + orders.length + '</b></span>');
+    tags.push('<span class="tag">产品行 <b>' + sum(orders, function (o) { return o.itemCount; }) + '</b></span>');
+    if (state.scope) {
+      var owners = Object.keys(orders.reduce(function (a, o) { a[o.owner] = 1; return a; }, {}));
+      tags.push('<span class="tag">负责人 <b>' + owners.join(" / ") + '</b></span>');
+      tags.push('<span class="tag">签订 <b>' + (orders[0] ? orders[0].signDate : "--") + '</b></span>');
+    } else {
+      tags.push('<span class="tag">客户 <b>' + CUSTOMERS.length + '</b></span>');
+      tags.push('<span class="tag">负责人 <b>' + TOTALS.owners + '</b></span>');
+      tags.push('<span class="tag">型号 <b>' + Object.keys(groupBy(items, function (i) { return i.series; })).length + '</b></span>');
+    }
+    tags.push('<span class="tag">已签收 <b>' + delivered.length + '</b></span>');
+    if (risk.length) tags.push('<span class="tag crit">超期未签收 <b>' + risk.length + ' 单</b></span>');
+    else tags.push('<span class="tag ok">交付风险 <b>0</b></span>');
+    els.heroTags.innerHTML = tags.join("");
+
+    renderTimeline(orders, amount, risk);
+    renderKpis(orders, amount, risk, maxOver, delivered);
+  }
+
+  function renderTimeline(orders, amount, risk) {
+    if (!orders.length) return;
+    var ref = risk && risk.length ? risk : orders;
+    var start = orders.reduce(function (a, o) { return !a || (o.signD && o.signD < a) ? o.signD : a; }, null);
+    var end = ref.reduce(function (a, o) { return !a || (o.endD && o.endD > a) ? o.endD : a; }, null);
+    var today = todayStart();
+    if (!start || !end) return;
+
+    var axisEnd = end > today ? end : today;
+    var span = dayDiff(start, axisEnd) || 1;
+    var endPos = clamp(dayDiff(start, end) / span, 0.02, 1);
+    var todayPos = clamp(dayDiff(start, today) / span, 0, 1);
+    var overdue = (risk && risk.length) ? Math.max.apply(null, risk.map(overdueDays)) : 0;
+    var left = Math.max(0, dayDiff(today, end));
+
+    els.tlStart.style.left = "0%";
+    els.tlEnd.style.left = (endPos * 100).toFixed(2) + "%";
+    els.tlToday.style.left = (todayPos * 100).toFixed(2) + "%";
+    els.tlFill.style.width = (todayPos * 100).toFixed(2) + "%";
+    els.tlOver.style.left = (endPos * 100).toFixed(2) + "%";
+    els.tlOver.style.width = (Math.max(0, todayPos - endPos) * 100).toFixed(2) + "%";
+    els.tlFill.style.background = overdue > 0
+      ? "linear-gradient(90deg,#1b8fb8,#22e6ff 55%,#ffc857)"
+      : "linear-gradient(90deg,#1b8fb8,#22e6ff 70%,#4dffa8)";
+
+    var cycle = dayDiff(start, end);
+    els.tlMeta.innerHTML = overdue > 0
+      ? '在途周期 <b>' + cycle + ' 天</b> · 超期 <b style="color:#ff9db0">' + overdue + ' 天</b>'
+      : '在途周期 <b>' + cycle + ' 天</b> · 剩余 <b style="color:#8dffc9">' + left + ' 天</b>';
+    els.tlSign.textContent = fmtDate(start);
+    els.tlDeadline.textContent = fmtDate(end);
+    els.tlNow.textContent = fmtDate(today);
+  }
+
+  function renderKpis(orders, amount, risk, maxOver, delivered) {
+    var open = orders.filter(function (o) { return !isDelivered(o); });
+    var openAmt = sum(open, function (o) { return o.amount; });
+    var openPct = amount ? openAmt / amount : 0;
+    var avg = orders.length ? amount / orders.length : 0;
+
+    var cards = [
+      {
+        label: "合同总额",
+        parts: amtParts(amount),
+        sub: orders.length + " 单 · 平均 " + fmtAmt(avg),
+        bar: 100, cls: ""
+      },
+      {
+        label: "未签收金额",
+        parts: amtParts(openAmt),
+        sub: "占总额 " + fmtPct(openPct) + " · " + open.length + " 单在途",
+        bar: openPct * 100, cls: openPct > 0.2 ? "warn" : ""
+      },
+      {
+        label: "超期未签收",
+        parts: [String(risk.length), "单", 0],
+        sub: risk.length ? "最长超期 " + maxOver + " 天 · 已签收 " + delivered.length + " 单" : "无超期在途订单",
+        bar: open.length ? risk.length / open.length * 100 : 0, cls: risk.length ? "crit" : ""
+      }
+    ];
+
+    if (els.kpiRow.children.length !== 3) {
+      els.kpiRow.innerHTML = cards.map(function () {
+        return '<div class="kpi"><div class="k-label"></div><div><span class="k-val">0</span><span class="k-unit"></span></div>' +
+          '<div class="k-sub"></div><div class="k-bar"><i></i></div></div>';
+      }).join("");
+    }
+    cards.forEach(function (c, i) {
+      var card = els.kpiRow.children[i];
+      card.querySelector(".k-label").textContent = c.label;
+      card.querySelector(".k-unit").textContent = c.parts[1];
+      var sub = card.querySelector(".k-sub");
+      sub.textContent = c.sub;
+      sub.className = "k-sub " + c.cls;
+      countUp(card.querySelector(".k-val"), parseFloat(c.parts[0]), c.parts[2]);
+      setTimeout(function () {
+        card.querySelector(".k-bar i").style.width = clamp(c.bar, 0, 100).toFixed(1) + "%";
+      }, 60 + i * 80);
+    });
+  }
+
+  function countUp(el, to, dec) {
+    if (STATIC) {
+      el.textContent = dec > 0 ? to.toFixed(dec) : fmtInt(to);
+      return;
+    }
+    if (el._raf) cancelAnimationFrame(el._raf);
+    var from = parseFloat(String(el.textContent).replace(/,/g, "")) || 0;
+    var t0 = performance.now(), dur = 680;
+    function step(t) {
+      var p = Math.min(1, (t - t0) / dur);
+      var e = 1 - Math.pow(1 - p, 3);
+      var v = from + (to - from) * e;
+      el.textContent = dec > 0 ? v.toFixed(dec) : fmtInt(v);
+      if (p < 1) el._raf = requestAnimationFrame(step);
+    }
+    el._raf = requestAnimationFrame(step);
+  }
+
+  /* ============================ 图表 ============================ */
+  var TABS = [
+    { key: "customer", label: "客户贡献" },
+    { key: "status", label: "状态构成" },
+    { key: "family", label: "产品品类" },
+    { key: "series", label: "型号金额" },
+    { key: "hist", label: "单行金额" },
+    { key: "owner", label: "负责人" }
+  ];
+
+  function renderTabs() {
+    els.chartTabs.innerHTML = TABS.map(function (t) {
+      return '<div class="ctab' + (t.key === state.chart ? " active" : "") + '" data-key="' + t.key + '">' + t.label + "</div>";
+    }).join("");
+  }
+
+  function chartData() {
+    var orders = scoped();
+    var items = scopedItems();
+    switch (state.chart) {
+      case "status": return { kind: "donut", rows: byStatus(orders), unit: "状态金额" };
+      case "family": return { kind: "bar", rows: byFamily(items), unit: "品类金额", colors: FAMILY_COLORS };
+      case "series": {
+        var src = items;
+        if (state.drill) src = items.filter(function (i) { return i.family === state.drill; });
+        var rows = bySeries(src).slice(0, 9);
+        return { kind: "bar", rows: rows, unit: state.drill ? state.drill + " · 型号" : "型号金额", colors: SERIES_GRAD };
+      }
+      case "hist": return { kind: "hist", rows: histRows(items), unit: "行项目" };
+      case "owner": return { kind: "bar", rows: byOwner(orders), unit: "负责人金额", colors: ["#22e6ff", "#7fa6c4"] };
+      default: return { kind: "bar", rows: byCustomer(orders).slice(0, 10), unit: "客户金额", colors: CUST_GRAD };
+    }
+  }
+  var SERIES_GRAD = ["#22e6ff", "#3ee0ff", "#5ceaff", "#7ff0ff", "#9fd8f2", "#b9e4f7", "#8fb0c8", "#6a9dbd", "#54799a"];
+  var CUST_GRAD = ["#22e6ff", "#39e2f5", "#4dffa8", "#7fe9c4", "#9fd8f2", "#ffc857", "#ff9a6a", "#b9a8ff", "#8fb0c8", "#54799a"];
+
+  function histRows(items) {
+    var buckets = [
+      { label: "<1万", min: 0, max: 1e4 },
+      { label: "1-5万", min: 1e4, max: 5e4 },
+      { label: "5-20万", min: 5e4, max: 2e5 },
+      { label: "20-50万", min: 2e5, max: 5e5 },
+      { label: "50-100万", min: 5e5, max: 1e6 },
+      { label: ">100万", min: 1e6, max: Infinity }
+    ];
+    return buckets.map(function (b, i) {
+      var list = items.filter(function (x) { return x.amt >= b.min && x.amt < b.max; });
+      return {
+        label: b.label,
+        amount: sum(list, function (x) { return x.amt; }),
+        count: list.length,
+        color: FAMILY_COLORS[i % FAMILY_COLORS.length]
+      };
+    });
+  }
+
+  function drawChart() {
+    var cv = els.chart, ctx = cv.getContext("2d");
+    var w = cv.clientWidth, h = cv.clientHeight;
+    if (!w || !h) return;
+
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+      cv.width = Math.round(w * dpr);
+      cv.height = Math.round(h * dpr);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    var d = chartData();
+    state.regions = [];
+    els.chartMeta.textContent = d.unit + " · " + d.rows.length + " 组";
+
+    if (!d.rows.length || (!sum(d.rows, function (r) { return r.amount; }) && d.kind !== "hist")) {
+      drawEmpty(ctx, w, h, state.scope ? "该范围暂无产品明细金额" : "暂无数据");
+      return;
+    }
+
+    var anim = clamp(state.anim, 0, 1);
+    if (d.kind === "donut") drawDonut(ctx, w, h, d.rows, anim);
+    else if (d.kind === "hist") drawHist(ctx, w, h, d.rows, anim);
+    else drawBars(ctx, w, h, d.rows, anim, d.colors || CUST_GRAD);
+  }
+
+  function drawEmpty(ctx, w, h, text) {
+    ctx.strokeStyle = "rgba(60,150,210,.14)";
+    ctx.setLineDash([4, 6]);
+    ctx.lineWidth = 1;
+    for (var g = 0; g <= 4; g++) {
+      var y = 20 + (h - 50) * g / 4;
+      ctx.beginPath(); ctx.moveTo(20, y); ctx.lineTo(w - 20, y); ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.fillStyle = "rgba(120,160,190,.6)";
+    ctx.font = "12px 'PingFang SC','Microsoft YaHei',sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(text, w / 2, h / 2);
+    ctx.textAlign = "left";
+  }
+
+  function drawBars(ctx, w, h, rows, anim, colors) {
+    var box = { l: 14, r: 16, t: 12, b: 14 };
+    var labelW = clamp(w * 0.3, 76, 168);
+    var valW = 78;
+    var x0 = box.l + labelW;
+    var x1 = w - box.r - valW;
+    var avail = Math.max(40, x1 - x0);
+    var n = rows.length;
+    var rowH = Math.min(46, (h - box.t - box.b) / n);
+    var gap = rowH * 0.34;
+    var barH = Math.max(8, rowH - gap);
+    var top = box.t + Math.max(0, (h - box.t - box.b - rowH * n) / 2);
+    var maxV = Math.max.apply(null, rows.map(function (r) { return r.amount; })) || 1;
+    var totalV = sum(rows, function (r) { return r.amount; }) || 1;
+
+    ctx.font = "11px 'PingFang SC','Microsoft YaHei',sans-serif";
+    ctx.textBaseline = "middle";
+
+    rows.forEach(function (r, i) {
+      var y = top + i * rowH + (rowH - barH) / 2;
+      var hl = state.hover === i;
+      var bw = Math.max(2, (r.amount / maxV) * avail * anim);
+
+      // label
+      ctx.fillStyle = hl ? "#eafaff" : "rgba(150,185,210,.92)";
+      ctx.textAlign = "left";
+      ctx.fillText(ellipsis(ctx, r.label, labelW - 12), box.l + 2, y + barH / 2);
+
+      // track
+      ctx.fillStyle = "rgba(60,150,210,.08)";
+      ctx.fillRect(x0, y, avail, barH);
+
+      // bar
+      var c = colors[i % colors.length];
+      var grad = ctx.createLinearGradient(x0, 0, x0 + bw, 0);
+      grad.addColorStop(0, hexA(c, 0.35));
+      grad.addColorStop(1, hexA(c, hl ? 1 : 0.85));
+      ctx.fillStyle = grad;
+      ctx.fillRect(x0, y, bw, barH);
+
+      // leading edge
+      if (bw > 3) {
+        ctx.fillStyle = c;
+        ctx.fillRect(x0 + bw - 2, y, 2, barH);
+        ctx.save();
+        ctx.shadowColor = c; ctx.shadowBlur = hl ? 16 : 8;
+        ctx.fillRect(x0 + bw - 2, y, 2, barH);
+        ctx.restore();
+      }
+
+      // value
+      ctx.textAlign = "right";
+      ctx.fillStyle = hl ? "#ffffff" : "rgba(220,240,255,.9)";
+      ctx.font = "600 11.5px ui-monospace,Consolas,monospace";
+      ctx.fillText(fmtAmtTight(r.amount), w - box.r, y + barH / 2);
+
+      // share
+      ctx.font = "9px ui-monospace,Consolas,monospace";
+      ctx.fillStyle = "rgba(110,150,180,.7)";
+      ctx.fillText(fmtPct(r.amount / totalV, 1), w - box.r, y + barH / 2 + 13);
+
+      state.regions.push({
+        type: "bar", x: box.l, y: y - gap / 2, w: avail + valW, h: rowH,
+        idx: i,
+        tip: "<b>" + fmtAmt(r.amount) + "</b>" + (r.count !== undefined ? " · " + r.count + " 单" : ""),
+        tip2: r.label + " · 占 " + fmtPct(r.amount / totalV),
+        payload: r
+      });
+    });
+  }
+
+  function drawDonut(ctx, w, h, rows, anim) {
+    ctx.textBaseline = "alphabetic";
+    var total = sum(rows, function (r) { return r.amount; }) || 1;
+    var cx = w * 0.32, cy = h * 0.5;
+    var R = Math.max(30, Math.min(h * 0.36, w * 0.17));
+    var r0 = R * 0.62;
+    var start = -Math.PI / 2;
+    var gap = 0.02;
+    var lw = R - r0;
+
+    rows.forEach(function (r, i) {
+      var frac = r.amount / total;
+      var ang = frac * Math.PI * 2 * anim;
+      var a0 = start + gap / 2, a1 = start + ang - gap / 2;
+      if (a1 < a0) a1 = a0 + 0.001;
+      var hl = state.hover === i;
+      var col = r.color;
+
+      ctx.beginPath();
+      ctx.lineWidth = lw + (hl ? 4 : 0);
+      ctx.strokeStyle = col;
+      ctx.globalAlpha = hl ? 1 : 0.9;
+      if (hl) { ctx.shadowColor = col; ctx.shadowBlur = 18; }
+      ctx.arc(cx, cy, (R + r0) / 2, a0, a1);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.globalAlpha = 1;
+
+      state.regions.push({
+        type: "arc", cx: cx, cy: cy, r0: r0 - 6, r: R + 8, a0: a0, a1: a1, idx: i,
+        tip: "<b>" + fmtAmt(r.amount) + "</b> · " + fmtPct(frac),
+        tip2: r.label + " · " + r.count + " 单",
+        payload: r
+      });
+
+      start += frac * Math.PI * 2 * anim;
+    });
+
+    // 中心
+    ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(120,160,190,.7)";
+    ctx.font = "9.5px ui-monospace,Consolas,monospace";
+    ctx.fillText("合同总额", cx, cy - 12);
+    ctx.fillStyle = "#f2fbff";
+    ctx.font = "600 16px ui-monospace,Consolas,monospace";
+    ctx.fillText(fmtAmtTight(total), cx, cy + 6);
+    ctx.fillStyle = "rgba(120,160,190,.7)";
+    ctx.font = "9px ui-monospace,Consolas,monospace";
+    ctx.fillText(rows.length + " 个状态", cx, cy + 21);
+
+    // 图例
+    var lx = cx + R + 34;
+    var lwMax = w - lx - 16;
+    if (lwMax < 90) lx = cx + R + 18;
+    var ly = cy - rows.length * 13;
+    ctx.textAlign = "left";
+    rows.forEach(function (r, i) {
+      var yy = ly + i * 26;
+      var hl = state.hover === i;
+      ctx.fillStyle = r.color;
+      ctx.fillRect(lx, yy - 4, 3, 10);
+      ctx.fillStyle = hl ? "#eafaff" : "rgba(160,195,220,.92)";
+      ctx.font = (hl ? "600 " : "") + "11px 'PingFang SC','Microsoft YaHei',sans-serif";
+      ctx.fillText(r.label, lx + 9, yy + 2);
+      ctx.fillStyle = hl ? "#ffffff" : "rgba(220,240,255,.8)";
+      ctx.font = "600 10.5px ui-monospace,Consolas,monospace";
+      ctx.textAlign = "left";
+      ctx.fillText(fmtAmtTight(r.amount), lx + 9, yy + 15);
+      ctx.fillStyle = "rgba(110,150,180,.7)";
+      ctx.font = "9px ui-monospace,Consolas,monospace";
+      ctx.fillText(fmtPct(r.amount / total) + " · " + r.count + "单", lx + 9 + 62, yy + 15);
+      ctx.textAlign = "left";
+
+      state.regions.push({
+        type: "bar", x: lx - 4, y: yy - 8, w: Math.max(lwMax, 120), h: 24, idx: i,
+        tip: "<b>" + fmtAmt(r.amount) + "</b> · " + fmtPct(r.amount / total),
+        tip2: r.label + " · " + r.count + " 单",
+        payload: r
+      });
+    });
+  }
+
+  function drawHist(ctx, w, h, rows, anim) {
+    ctx.textBaseline = "alphabetic";
+    var box = { l: 16, r: 16, t: 16, b: 30 };
+    var iw = w - box.l - box.r;
+    var ih = h - box.t - box.b;
+    var maxC = Math.max.apply(null, rows.map(function (r) { return r.count; })) || 1;
+    var n = rows.length;
+    var step = iw / n;
+    var bw = step * 0.52;
+
+    ctx.font = "9px ui-monospace,Consolas,monospace";
+    ctx.textAlign = "right";
+    for (var g = 0; g <= 4; g++) {
+      var y = box.t + ih * g / 4;
+      ctx.beginPath();
+      ctx.setLineDash([4, 6]);
+      ctx.strokeStyle = "rgba(60,150,210,.13)";
+      ctx.moveTo(box.l, y); ctx.lineTo(w - box.r, y);
+      ctx.stroke();
+      ctx.fillStyle = "rgba(110,150,180,.65)";
+      ctx.fillText(String(Math.round(maxC * (1 - g / 4))), box.l - 4, y + 3);
+    }
+    ctx.setLineDash([]);
+
+    rows.forEach(function (r, i) {
+      var cx = box.l + step * i + step / 2;
+      var bh = (r.count / maxC) * ih * anim;
+      var y = box.t + ih - bh;
+      var hl = state.hover === i;
+      var grad = ctx.createLinearGradient(0, y, 0, box.t + ih);
+      grad.addColorStop(0, hexA(r.color, hl ? 1 : 0.85));
+      grad.addColorStop(1, hexA(r.color, 0.12));
+      ctx.fillStyle = grad;
+      ctx.fillRect(cx - bw / 2, y, bw, Math.max(1, bh));
+
+      ctx.fillStyle = hl ? "#ffffff" : "rgba(220,240,255,.85)";
+      ctx.font = "600 10px ui-monospace,Consolas,monospace";
+      ctx.textAlign = "center";
+      if (r.count) ctx.fillText(String(r.count), cx, y - 5);
+
+      ctx.fillStyle = "rgba(150,185,210,.85)";
+      ctx.font = "9.5px 'PingFang SC','Microsoft YaHei',sans-serif";
+      ctx.fillText(r.label, cx, box.t + ih + 15);
+
+      ctx.fillStyle = "rgba(110,150,180,.7)";
+      ctx.font = "8.5px ui-monospace,Consolas,monospace";
+      ctx.fillText(fmtAmtTight(r.amount), cx, box.t + ih + 27);
+
+      state.regions.push({
+        type: "bar", x: cx - step / 2, y: box.t, w: step, h: ih, idx: i,
+        tip: "<b>" + r.count + " 行</b> · " + fmtAmt(r.amount),
+        tip2: "单行金额 " + r.label,
+        payload: r
+      });
+    });
+    ctx.textAlign = "left";
+  }
+
+  function hexA(hex, a) {
+    var h = hex.replace("#", "");
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    var n = parseInt(h, 16);
+    return "rgba(" + ((n >> 16) & 255) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + a + ")";
+  }
+
+  function hitTest(x, y) {
+    for (var i = state.regions.length - 1; i >= 0; i--) {
+      var g = state.regions[i];
+      if (g.type === "bar") {
+        if (x >= g.x && x <= g.x + g.w && y >= g.y && y <= g.y + g.h) return g;
+      } else if (g.type === "arc") {
+        var dx = x - g.cx, dy = y - g.cy;
+        var dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist < g.r0 || dist > g.r) continue;
+        var ang = Math.atan2(dy, dx);
+        var a0 = g.a0, a1 = g.a1;
+        while (ang < a0) ang += Math.PI * 2;
+        if (ang >= a0 && ang <= a1) return g;
+      }
+    }
+    return null;
+  }
+
+  function showTip(clientX, clientY, region) {
+    var br = els.chartBody.getBoundingClientRect();
+    var x = clientX - br.left;
+    var y = clientY - br.top;
+    els.chartTip.innerHTML = region.tip + "<em>" + region.tip2 + "</em>";
+    els.chartTip.style.opacity = "1";
+    var cw = els.chartBody.clientWidth;
+    var tw = els.chartTip.offsetWidth || 160;
+    els.chartTip.style.left = clamp(x, tw / 2 + 8, cw - tw / 2 - 8) + "px";
+    els.chartTip.style.top = Math.max(36, y - 6) + "px";
+  }
+  function hideTip() { els.chartTip.style.opacity = "0"; }
+
+  /* ============================ 统计条 / 指标矩阵 ============================ */
+  function renderStats() {
+    var orders = scoped();
+    var amount = sum(orders, function (o) { return o.amount; });
+    var items = scopedItems();
+    var risk = orders.filter(isRisk);
+    var avg = orders.length ? amount / orders.length : 0;
+
+    var cells = [
+      { k: "合同总额", v: amtParts(amount)[0], u: amtParts(amount)[1] },
+      { k: "订单 / 客户", v: String(orders.length), u: "/ " + (state.scope ? 1 : CUSTOMERS.length) },
+      { k: "产品行", v: fmtInt(items.length), u: "行" },
+      { k: "平均单值", v: amtParts(avg)[0], u: amtParts(avg)[1] },
+      { k: "超期未签收", v: String(risk.length), u: "单" }
+    ];
+    els.statStrip.innerHTML = cells.map(function (c) {
+      return '<div class="stat"><span>' + c.k + '</span><b>' + c.v + '<i>' + c.u + '</i></b></div>';
+    }).join("");
+  }
+
+  function renderMetrics() {
+    var orders = scoped();
+    var items = scopedItems();
+    var amount = sum(orders, function (o) { return o.amount; }) || 1;
+    var openAmt = sum(orders.filter(function (o) { return !isDelivered(o); }), function (o) { return o.amount; });
+    var wipAmt = sum(orders.filter(function (o) { return WIP[o.status]; }), function (o) { return o.amount; });
+    var pending = sum(orders.filter(function (o) { return o.status === "待排产"; }), function (o) { return o.amount; });
+    var doneAmt = sum(orders.filter(function (o) { return isDelivered(o); }), function (o) { return o.amount; });
+    var doneCount = orders.filter(isDelivered).length;
+    var byC = byCustomer(orders);
+    var cr1 = byC.length ? byC[0].amount / amount : 0;
+    var missing = orders.filter(function (o) { return o.missing; }).length;
+    var risk = orders.filter(isRisk);
+    var maxOver = risk.length ? Math.max.apply(null, risk.map(overdueDays)) : 0;
+    var series = bySeries(items);
+    var topSeriesShare = series.length && amount ? series[0].amount / amount : 0;
+
+    var cells = [
+      { label: "未签收金额", val: amtParts(openAmt)[0], unit: amtParts(openAmt)[1], bar: openAmt / amount, sub: "占 " + fmtPct(openAmt / amount) },
+      { label: "在制金额", val: amtParts(wipAmt)[0], unit: amtParts(wipAmt)[1], bar: wipAmt / amount, sub: "待排产 " + fmtPct(pending / amount, 1) },
+      { label: "客户集中度", val: fmtPct(cr1, 1), unit: "", bar: cr1, sub: byC.length ? byC[0].label.slice(0, 8) : "--", warn: cr1 > 0.5 },
+      { label: "已签收金额", val: amtParts(doneAmt)[0], unit: amtParts(doneAmt)[1], bar: doneAmt / amount, sub: "占 " + fmtPct(doneAmt / amount) + " · " + doneCount + " 单" },
+      { label: "最长超期", val: String(maxOver), unit: "天", bar: clamp(maxOver / 30, 0, 1), sub: risk.length + " 单未签收超期", warn: maxOver > 0 },
+      { label: "明细缺失率", val: fmtPct(missing / (orders.length || 1), 0), unit: "", bar: missing / (orders.length || 1), sub: missing + " / " + orders.length + " 单", warn: missing > 0 },
+      { label: "型号 TOP1", val: fmtPct(topSeriesShare, 1), unit: "", bar: topSeriesShare, sub: series.length ? series[0].label : "--" },
+      { label: "平均单值", val: amtParts(amount / (orders.length || 1))[0], unit: amtParts(amount / (orders.length || 1))[1], bar: 0.45, sub: orders.length + " 单合计" }
+    ];
+
+    els.metricMeta.textContent = cells.length + " 项";
+    els.metricGrid.innerHTML = cells.map(function (c) {
+      return '<div class="metric' + (c.warn ? " warn" : "") + '">' +
+        '<div class="m-label">' + c.label + '</div>' +
+        '<div class="m-val">' + c.val + (c.unit ? "<em>" + c.unit + "</em>" : "") + '</div>' +
+        '<div class="m-delta">' + c.sub + '</div>' +
+        '<div class="m-bar"><i style="width:' + clamp(c.bar * 100, 0, 100).toFixed(1) + '%"></i></div>' +
+      '</div>';
+    }).join("");
+  }
+
+  /* ============================ AI 研判引擎 ============================ */
+  function buildAI() {
+    var orders = scoped();
+    var items = scopedItems();
+    var today = todayStart();
+    var n = orders.length;
+    var amount = sum(orders, function (o) { return o.amount; });
+    var customers = byCustomer(orders);
+    var owners = byOwner(orders);
+    var delivered = orders.filter(isDelivered);
+    var open = orders.filter(function (o) { return !isDelivered(o); });
+    var risk = orders.filter(isRisk);
+    var deliveredAmt = sum(delivered, function (o) { return o.amount; });
+    var openAmt = sum(open, function (o) { return o.amount; });
+    var riskAmt = sum(risk, function (o) { return o.amount; });
+    var maxOver = risk.length ? Math.max.apply(null, risk.map(overdueDays)) : 0;
+    var wip = orders.filter(function (o) { return WIP[o.status]; });
+    var wipAmt = sum(wip, function (o) { return o.amount; });
+    var pending = orders.filter(function (o) { return o.status === "待排产"; });
+    var pendingAmt = sum(pending, function (o) { return o.amount; });
+    var missing = orders.filter(function (o) { return o.missing; });
+    var cr1 = customers.length && amount ? customers[0].amount / amount : 0;
+    var cr3 = customers.slice(0, 3).reduce(function (a, c) { return a + c.amount; }, 0) / (amount || 1);
+    var families = byFamily(items);
+    var series = bySeries(items);
+    var hhi = customers.reduce(function (a, c) { return a + Math.pow(c.amount / (amount || 1), 2); }, 0) * 10000;
+    var delivRate = n ? delivered.length / n : 0;
+    var statusRows = byStatus(orders).filter(function (s) { return s.label !== "已收货" && s.count > 0; });
+    var statusTxt = statusRows.map(function (s) {
+      return s.label + " <b>" + s.count + " 单</b>（¥" + fmtAmtTight(s.amount) + "）";
+    }).join("、");
+
+    var ins = [];
+
+    if (risk.length) {
+      var worst = risk.slice().sort(function (a, b) { return b.amount - a.amount; })[0];
+      ins.push({
+        level: "crit", icon: "!",
+        title: "超期未签收",
+        val: risk.length + " 单",
+        text: "未签收且已过合同截止日 <b>" + risk.length + " 单 · ¥" + fmtAmtTight(riskAmt) + "</b>，最长超期 <b>" + maxOver + " 天</b>；" +
+          "最大一笔来自 " + worst.customer + "（" + worst.id + "，¥" + fmtAmtTight(worst.amount) + "，当前" + worst.status + "）。"
+      });
+    } else if (open.length) {
+      ins.push({
+        level: "ok", icon: "✓",
+        title: "在途未超期",
+        val: "0 超期",
+        text: "未签收 " + open.length + " 单、¥" + fmtAmtTight(openAmt) + "，全部仍在合同期内，最早截止 <b>" +
+          (open.map(function (o) { return o.endDate; }).filter(Boolean).sort()[0] || "--") + "</b>。"
+      });
+    } else if (n) {
+      ins.push({
+        level: "ok", icon: "✓",
+        title: "全部签收",
+        val: "100%",
+        text: "当前范围 " + n + " 单已全部收货，没有在途订单。"
+      });
+    }
+
+    if (n) {
+      ins.push({
+        level: delivered.length && delivRate >= 0.8 ? "ok" : "info",
+        icon: "◉",
+        title: "履约进度",
+        val: fmtPct(delivRate, 1),
+        text: "已收货 <b>" + delivered.length + "/" + n + " 单</b>（¥" + fmtAmtTight(deliveredAmt) + "）；" +
+          (statusTxt ? "在途结构：" + statusTxt + "。" : "无在途订单。")
+      });
+    }
+
+    if (wip.length && amount) {
+      ins.push({
+        level: wipAmt / amount > 0.3 ? "warn" : "info", icon: "▶",
+        title: "在制与待发",
+        val: "¥" + fmtAmtTight(wipAmt),
+        text: "生产中/生产完成/待排产合计 <b>" + wip.length + " 单 · ¥" + fmtAmtTight(wipAmt) + "</b>（占 " + fmtPct(wipAmt / amount, 1) + "）；" +
+          (pending.length ? "其中待排产 " + pending.length + " 单 ¥" + fmtAmtTight(pendingAmt) + " 尚未开工。" : "无待排产订单。")
+      });
+    }
+
+    if (cr1 > 0.35 && customers.length > 1) {
+      ins.push({
+        level: cr1 > 0.6 ? "warn" : "info", icon: "%",
+        title: "客户集中度偏高",
+        val: fmtPct(cr1, 1),
+        text: "TOP1 客户 <b>" + customers[0].label + "</b> 贡献 ¥" + fmtAmtTight(customers[0].amount) + "（" + fmtPct(cr1, 1) + "），TOP3 合计 " + fmtPct(cr3, 1) +
+          "，HHI ≈ <b>" + Math.round(hhi) + "</b>。单一客户节奏波动会直接放大营收风险。"
+      });
+    }
+
+    if (families.length) {
+      ins.push({
+        level: "info", icon: "≡",
+        title: "产品结构特征",
+        val: fmtPct(families[0].amount / (amount || 1), 1),
+        text: "主力品类 <b>" + families[0].label + "</b> ¥" + fmtAmtTight(families[0].amount) + "；" +
+          (series.length ? "金额最高型号 <b>" + series[0].label + "</b>（¥" + fmtAmtTight(series[0].amount) + "，占 " + fmtPct(series[0].amount / (amount || 1), 1) + "）。" : "")
+      });
+    }
+
+    if (missing.length) {
+      ins.push({
+        level: missing.length / (n || 1) > 0.3 ? "warn" : "info", icon: "≠",
+        title: "订单明细缺失",
+        val: missing.length + " 单",
+        text: "<b>" + missing.length + "/" + n + "</b> 单（" + fmtPct(missing.length / (n || 1), 0) + "）无产品行，金额按 0 计；" +
+          "接口中 小计 / 合同金额 / 金额大写 字段为空，全站金额均为 <b>标准价格 × 数量</b> 推算。"
+      });
+    }
+
+    if (owners.length > 1) {
+      var top = owners[0];
+      var rest = owners.slice(1);
+      ins.push({
+        level: top.amount / (amount || 1) > 0.5 ? "warn" : "info", icon: "◉",
+        title: "负责人负载",
+        val: top.label,
+        text: "<b>" + top.label + "</b> 承接 " + top.count + " 单、¥" + fmtAmtTight(top.amount) + "（" + fmtPct(top.amount / (amount || 1), 1) + "）；其余 " +
+          rest.length + " 人合计 " + rest.reduce(function (a, o) { return a + o.count; }, 0) + " 单。"
+      });
+    }
+
+    var weight = { crit: 0, warn: 1, info: 2, ok: 3 };
+    ins.sort(function (a, b) { return weight[a.level] - weight[b.level]; });
+    ins = ins.slice(0, 6);
+
+    var coverage = n ? orders.filter(function (o) { return !o.missing; }).length / n : 0;
+    var conf = coverage > 0.8 ? "高" : coverage > 0.5 ? "中" : "低";
+
+    var seg = [];
+    if (state.scope) {
+      seg.push(state.scope + " 共 " + n + " 单、合计 ¥" + fmtAmtTight(amount));
+    } else {
+      seg.push("全域 " + n + " 单合同合计 ¥" + fmtAmtTight(amount) + "，覆盖 " + CUSTOMERS.length + " 家客户、约 " + items.length + " 行明细");
+    }
+    seg.push("已签收 " + delivered.length + " 单（" + fmtPct(delivRate, 1) + "）");
+    seg.push("未签收 " + open.length + " 单 ¥" + fmtAmtTight(openAmt));
+    if (risk.length) seg.push("其中 " + risk.length + " 单已过截止日，最长超期 " + maxOver + " 天（¥" + fmtAmtTight(riskAmt) + "）");
+    if (cr1 > 0.35 && customers.length > 1) seg.push("TOP1 客户 " + customers[0].label + " 占 " + fmtPct(cr1, 1));
+    if (missing.length) seg.push("另有 " + missing.length + " 单缺产品明细，金额按 0 计");
+
+    var summary = n ? seg.join("；") + "。" : "当前筛选范围没有订单。";
+
+    return {
+      summary: summary,
+      insights: ins,
+      confidence: conf,
+      basis: items.length + " 行 · " + n + " 单",
+      coverage: coverage
+    };
+  }
+
+  function renderAI(animate) {
+    var seq = ++state.aiSeq;
+    var t0 = performance.now();
+    var ai = buildAI();
+    if (!ai) return;
+
+    els.aiMeta.textContent = "RULES v2";
+    els.aiTime.textContent = fmtClock(new Date());
+    els.aiBasis.textContent = ai.basis;
+    els.aiConf.textContent = ai.confidence;
+
+    els.insightList.innerHTML = ai.insights.map(function (it, i) {
+      return '<div class="insight ' + it.level + '" style="animation-delay:' + (120 + i * 70) + 'ms">' +
+        '<span class="ins-ic">' + it.icon + '</span>' +
+        '<div>' +
+          '<div class="ins-title"><b>' + it.title + '</b><span class="ins-val">' + it.val + '</span></div>' +
+          '<div class="ins-text">' + it.text + '</div>' +
+        '</div>' +
+      '</div>';
+    }).join("");
+
+    var ms = Math.round(performance.now() - t0);
+    els.aiMeta.textContent = "RULES v2 · " + ms + "ms";
+
+    if (animate === false) {
+      els.aiSummary.textContent = ai.summary;
+      return;
+    }
+    typeWriter(els.aiSummary, ai.summary, seq);
+  }
+
+  function typeWriter(el, text, seq) {
+    if (el._timer) clearInterval(el._timer);
+    var i = 0;
+    el.innerHTML = '<span class="caret"></span>';
+    var caret = el.querySelector(".caret");
+    el._timer = setInterval(function () {
+      if (seq !== state.aiSeq) { clearInterval(el._timer); return; }
+      i += 2;
+      var s = text.slice(0, i);
+      el.textContent = s;
+      el.appendChild(caret);
+      if (i >= text.length) {
+        clearInterval(el._timer);
+        el._timer = null;
+        setTimeout(function () { if (caret.parentNode) caret.remove(); }, 900);
+      }
+    }, 14);
+  }
+
+  /* ============================ 底部数据流 ============================ */
+  function renderTicker() {
+    var orders = scoped();
+    var amount = sum(orders, function (o) { return o.amount; });
+    var items = scopedItems();
+    var customers = byCustomer(orders);
+    var statuses = byStatus(orders);
+    var series = bySeries(items);
+
+    var tks = [];
+    tks.push("<span class='tk'>" + esc(scopeTitle()) + " <b>" + orders.length + " 单 / ¥" + fmtAmtTight(amount) + "</b></span>");
+    statuses.forEach(function (s) {
+      tks.push("<span class='tk'>" + s.label + " <b>" + s.count + " 单 · ¥" + fmtAmtTight(s.amount) + "</b></span>");
+    });
+    if (customers[0]) tks.push("<span class='tk'>TOP 客户 <b>" + esc(customers[0].label) + " ¥" + fmtAmtTight(customers[0].amount) + "</b></span>");
+    if (series[0]) tks.push("<span class='tk'>主力型号 <b>" + esc(series[0].label) + " ¥" + fmtAmtTight(series[0].amount) + "</b></span>");
+    tks.push("<span class='tk'>明细行 <b>" + items.length + " 行</b></span>");
+    tks.push("<span class='tk'>金额口径 <b>单价 × 数量</b></span>");
+    tks.push("<span class='tk'>数据源 <b>" + (runtime.source === "api" ? "接口实时"
+      : runtime.source === "cache" ? "本机缓存" : "未连接") + "</b></span>");
+    tks.push("<span class='tk'>研判 <b>RULES v2</b></span>");
+
+    var html = tks.join("");
+    els.ticker.innerHTML = '<div class="tk-group">' + html + '</div><div class="tk-group">' + html + "</div>";
+  }
+
+  /* ============================ 时钟 / 时间层 ============================ */
+  function tickClock() {
+    var now = new Date();
+    els.clock.textContent = fmtClock(now);
+    els.date.textContent = now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate()) +
+      " 周" + WEEK[now.getDay()] + " · 第" + isoWeek(now) + "周";
+
+    els.railClock.textContent = fmtClock(now);
+    els.railMs.textContent = "." + String(now.getMilliseconds()).padStart(3, "0");
+
+    var secOfDay = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+    var p = secOfDay / 86400;
+    els.dayFill.style.width = (p * 100).toFixed(2) + "%";
+    els.dayPin.style.left = (p * 100).toFixed(2) + "%";
+    els.dayPct.textContent = (p * 100).toFixed(1) + "%";
+
+    var up = Math.floor((Date.now() - T0) / 1000);
+    els.railUptime.textContent = pad(Math.floor(up / 3600)) + ":" + pad(Math.floor(up / 60) % 60) + ":" + pad(up % 60);
+  }
+
+  function isoWeek(d) {
+    var t = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    t.setDate(t.getDate() + 3 - ((t.getDay() + 6) % 7));
+    var first = new Date(t.getFullYear(), 0, 4);
+    return 1 + Math.round(((t - first) / 86400000 - 3 + ((first.getDay() + 6) % 7)) / 7);
+  }
+
+  var countdown = REFRESH_SEC;
+  function tickCountdown() {
+    countdown--;
+    if (countdown <= 0) {
+      countdown = REFRESH_SEC;
+      if (apiReady()) {
+        if (!document.hidden) refreshFromApi({ toast: false, auto: true });
+      } else {
+        softRefresh();
+      }
+    }
+    var p = countdown / REFRESH_SEC;
+    els.ring.style.strokeDashoffset = (94.2 * (1 - p)).toFixed(1);
+    els.ringText.textContent = countdown;
+  }
+
+  /* ============================ 渲染总控 ============================ */
+  function renderAll(opts) {
+    opts = opts || {};
+    renderList();
+    renderHero();
+    renderStats();
+    renderMetrics();
+    renderTicker();
+    els.chartHint.textContent = state.chart === "family"
+      ? "点击品类下钻至型号" + (state.drill ? " · 当前：" + state.drill : "")
+      : "点击柱体 / 扇区可下钻";
+
+    if (opts.animate && !STATIC) {
+      state.anim = 0;
+      animateChart();
+    } else {
+      state.anim = 1;
+      drawChart();
+    }
+    renderAI(opts.animate !== false && !STATIC);
+    requestAnimationFrame(updateScrollFades);
+    // 布局稳定后再补画一次：首次渲染时容器可能还没有尺寸，导致画布空白
+    requestAnimationFrame(function () {
+      scheduleChart();
+      setTimeout(scheduleChart, 120);
+      setTimeout(scheduleChart, 400);
+    });
+  }
+
+  function updateScrollFades() {
+    [els.aiBody, els.metricGrid].forEach(function (el) {
+      if (!el) return;
+      var more = el.scrollHeight - el.scrollTop - el.clientHeight > 6;
+      el.classList.toggle("fade-bottom", more);
+    });
+  }
+  els.aiBody.addEventListener("scroll", updateScrollFades, { passive: true });
+  els.metricGrid.addEventListener("scroll", updateScrollFades, { passive: true });
+
+  function animateChart() {
+    if (STATIC) { state.anim = 1; drawChart(); return; }
+    state.anim = 0;
+    var t0 = performance.now();
+    function step(t) {
+      var p = Math.min(1, (t - t0) / 560);
+      state.anim = 1 - Math.pow(1 - p, 3);
+      drawChart();
+      if (p < 1) requestAnimationFrame(step);
+      else { state.anim = 1; drawChart(); }
+    }
+    requestAnimationFrame(step);
+  }
+
+  function setScope(name) {
+    state.scope = name;
+    state.drill = null;
+    renderAll({ animate: true });
+  }
+
+  function softRefresh() {
+    els.mask.classList.add("show");
+    setTimeout(function () {
+      els.latencyBar.style.width = (72 + Math.random() * 24).toFixed(0) + "%";
+      renderAll({ animate: true });
+      els.mask.classList.remove("show");
+    }, 320);
+  }
+
+  /* ============================ 抽屉 ============================ */
+  var openOrderId = null;
+
+  function openDrawer(order) {
+    if (!order) return;
+    openOrderId = order.id;
+    els.drId.textContent = order.id;
+    els.drStatus.textContent = order.status;
+    els.drStatus.className = "row-tag " + (order.missing ? "miss" : isOverdue(order) ? "risk" : "wait");
+    els.drCustomer.textContent = order.customer;
+    els.drSub.innerHTML = "<span>负责人 " + esc(order.owner) + "</span><span>下单 " + order.orderDate +
+      "</span><span>截止 " + order.endDate + "</span><span>" + esc(order.title) + "</span>";
+
+    var maxOver = overdueDays(order);
+    els.drKpis.innerHTML = [
+      ["合同金额", order.amount ? "¥" + fmtAmtTight(order.amount) : "— 无明细"],
+      ["产品行", order.itemCount + " 行"],
+      ["合计数量", order.qty ? order.qty.toFixed(2) + " km" : "—"],
+      [maxOver ? "已超期" : "剩余", (maxOver ? maxOver + " 天" : Math.max(0, dayDiff(todayStart(), order.endD)) + " 天")]
+    ].map(function (k) {
+      return '<div class="dr-kpi"><span>' + k[0] + "</span><b>" + k[1] + "</b></div>";
+    }).join("");
+
+    if (!order.items.length) {
+      els.drItems.innerHTML = "";
+      els.drEmpty.style.display = "block";
+    } else {
+      els.drEmpty.style.display = "none";
+      els.drItems.innerHTML = order.items.map(function (i, idx) {
+        return "<tr><td>" + (idx + 1) + "</td>" +
+          "<td>" + esc(i.p) + "<div style='color:#6e97b6;font-size:10px;margin-top:2px'>" + esc(i.spec) + "</div></td>" +
+          "<td>" + esc(i.series) + "</td>" +
+          "<td class='num'>" + fmtInt(i.price) + "</td>" +
+          "<td class='num'>" + i.qty.toFixed(3) + "</td>" +
+          "<td class='num'>" + fmtInt(i.amt) + "</td></tr>";
+      }).join("");
+    }
+
+    els.drawer.classList.add("open");
+    els.drawerBackdrop.classList.add("show");
+  }
+
+  function closeDrawer() {
+    openOrderId = null;
+    els.drawer.classList.remove("open");
+    els.drawerBackdrop.classList.remove("show");
+  }
+
+  /* ============================ 导出 ============================ */
+  function exportCSV() {
+    var rows = [["订单编号", "客户名称", "客户编号", "负责人", "订单状态", "下单日期", "签订日期", "截止日期", "产品行", "合同金额(推算)", "产品名称", "规格属性", "型号", "单价", "数量", "行金额"]];
+    scoped().forEach(function (o) {
+      if (!o.items.length) {
+        rows.push([o.id, o.customer, o.customerCode, o.owner, o.status, o.orderDate, o.signDate, o.endDate, 0, 0, "", "", "", "", "", ""]);
+      } else {
+        o.items.forEach(function (i) {
+          rows.push([o.id, o.customer, o.customerCode, o.owner, o.status, o.orderDate, o.signDate, o.endDate,
+            o.itemCount, o.amount, i.p, i.spec, i.series, i.price, i.qty, i.amt]);
+        });
+      }
+    });
+    var csv = rows.map(function (r) {
+      return r.map(function (c) {
+        var s = String(c == null ? "" : c);
+        return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+      }).join(",");
+    }).join("\r\n");
+
+    var blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" });
+    var a = document.createElement("a");
+    var d = new Date();
+    a.href = URL.createObjectURL(blob);
+    a.download = "合同订单_" + (state.scope || "全域") + "_" + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + "_" + pad(d.getHours()) + pad(d.getMinutes()) + ".csv";
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 400);
+    toast("ok", "已导出 " + scoped().length + " 单明细", "含产品行与推算金额 · CSV / UTF-8");
+  }
+
+  /* ============================ Toast / 涟漪 ============================ */
+  var TOAST_ICON = { ok: "✓", info: "i", warn: "!", err: "×" };
+  function toast(type, title, sub) {
+    var t = document.createElement("div");
+    t.className = "toast " + type;
+    t.innerHTML = '<span class="ic">' + (TOAST_ICON[type] || "i") + "</span>" +
+      '<div class="tx">' + title + (sub ? "<small>" + sub + "</small>" : "") + "</div>" +
+      '<span class="bar"></span>';
+    els.toasts.appendChild(t);
+    setTimeout(function () {
+      t.classList.add("out");
+      setTimeout(function () { t.remove(); }, 320);
+    }, 3000);
+    while (els.toasts.children.length > 3) els.toasts.firstElementChild.remove();
+  }
+
+  document.addEventListener("click", function (e) {
+    var host = e.target.closest(".row, .btn, .chip, .ctab, .seg-btn, .mini-btn, .metric");
+    if (!host) return;
+    var r = document.createElement("span");
+    r.className = "rip";
+    r.style.left = e.clientX + "px";
+    r.style.top = e.clientY + "px";
+    els.ripples.appendChild(r);
+    setTimeout(function () { r.remove(); }, 700);
+  }, true);
+
+  /* ============================ 交互 ============================ */
+  els.scopeList.addEventListener("click", function (e) {
+    var row = e.target.closest(".row");
+    if (!row) return;
+    if (row.dataset.kind === "customer") {
+      var name = row.dataset.key;
+      setScope(state.scope === name ? null : name);
+      toast("info", state.scope ? "已聚焦 " + name : "已回到全域", state.scope ? "图表与研判已按该客户重算" : "全域视角");
+    } else {
+      var o = ORDERS.filter(function (x) { return x.id === row.dataset.key; })[0];
+      openDrawer(o);
+    }
+  });
+
+  $("segTabs").addEventListener("click", function (e) {
+    var b = e.target.closest(".seg-btn");
+    if (!b) return;
+    state.mode = b.dataset.mode;
+    Array.prototype.forEach.call(this.children, function (n) {
+      n.classList.toggle("active", n === b);
+    });
+    renderList();
+  });
+
+  els.sortChips.addEventListener("click", function (e) {
+    var c = e.target.closest(".chip");
+    if (!c) return;
+    state.sort = c.dataset.sort;
+    Array.prototype.forEach.call(this.children, function (n) { n.classList.toggle("active", n === c); });
+    renderList();
+  });
+
+  els.search.addEventListener("input", function () {
+    state.q = els.search.value;
+    renderList();
+  });
+
+  els.chartTabs.addEventListener("click", function (e) {
+    var t = e.target.closest(".ctab");
+    if (!t) return;
+    if (state.chart !== t.dataset.key) state.drill = null;
+    state.chart = t.dataset.key;
+    renderTabs();
+    state.anim = 0;
+    animateChart();
+    els.chartMeta.textContent = "";
+  });
+
+  els.chart.addEventListener("mousemove", function (e) {
+    var rect = els.chart.getBoundingClientRect();
+    var x = e.clientX - rect.left, y = e.clientY - rect.top;
+    var hit = hitTest(x, y);
+    var next = hit ? hit.idx : -1;
+    if (next !== state.hover) {
+      state.hover = next;
+      scheduleChart();
+    }
+    if (hit) {
+      showTip(e.clientX, e.clientY, hit);
+      els.chart.style.cursor = "pointer";
+    } else {
+      hideTip();
+      els.chart.style.cursor = "default";
+    }
+  });
+  els.chart.addEventListener("mouseleave", function () {
+    if (state.hover !== -1) {
+      state.hover = -1;
+      scheduleChart();
+    }
+    hideTip();
+  });
+
+  els.chart.addEventListener("click", function (e) {
+    var rect = els.chart.getBoundingClientRect();
+    var hit = hitTest(e.clientX - rect.left, e.clientY - rect.top);
+    if (!hit) return;
+    var p = hit.payload || {};
+
+    if (state.chart === "customer") {
+      setScope(state.scope === p.label ? null : p.label);
+    } else if (state.chart === "family") {
+      state.drill = state.drill === p.label ? null : p.label;
+      state.chart = "series";
+      renderTabs();
+      state.anim = 0;
+      animateChart();
+      toast("info", state.drill ? "下钻 " + p.label : "已返回全部型号", state.drill ? "型号金额分布" : "全部品类型号");
+    } else if (state.chart === "status") {
+      var list = scoped().filter(function (o) { return o.status === p.label; });
+      toast("info", p.label + " · " + list.length + " 单",
+        "金额 ¥" + fmtAmtTight(p.amount) + " · 最大 " + (list[0] ? list[0].customer.slice(0, 12) : "--"));
+    } else if (state.chart === "hist") {
+      toast("info", "单行金额 " + p.label, p.count + " 行 · 合计 ¥" + fmtAmtTight(p.amount));
+    } else if (state.chart === "owner") {
+      var os = scoped().filter(function (o) { return o.owner === p.label; });
+      toast("info", p.label + " · " + os.length + " 单", "金额 ¥" + fmtAmtTight(p.amount) + " · 明细 " + p.items + " 行");
+    } else {
+      toast("info", p.label, "金额 ¥" + fmtAmtTight(p.amount) + " · " + p.count + " 行");
+    }
+  });
+
+  els.refreshBtn.addEventListener("click", function () {
+    if (apiReady()) {
+      toast("info", "正在同步接口数据…", "接口直连 · 分页拉取");
+      refreshFromApi({ toast: true, mask: false });
+    } else {
+      els.refreshBtn.classList.add("spinning");
+      setTimeout(function () {
+        softRefresh();
+        els.refreshBtn.classList.remove("spinning");
+        toast("ok", "研判已重算", "当前范围 " + scoped().length + " 单 · " + fmtClock(new Date()));
+      }, 420);
+    }
+  });
+
+  if (els.maskRetry) {
+    els.maskRetry.addEventListener("click", function () {
+      showLoading("正在重试…");
+      refreshFromApi({ toast: true });
+    });
+  }
+
+  if (els.maskIncludeDeleted) {
+    els.maskIncludeDeleted.addEventListener("click", function () {
+      includeAll = true;
+      hideMask();
+      refreshFromApi({ toast: false });
+    });
+  }
+
+  if (els.srcPill) {
+    els.srcPill.addEventListener("click", function () {
+      if (apiReady()) refreshFromApi({ toast: true });
+      else toast("warn", "未配置接口", "请在 api_config.json 填 base / entryId 后重新构建");
+    });
+  }
+
+  els.regenBtn.addEventListener("click", function () {
+    els.insightList.style.opacity = "0.35";
+    setTimeout(function () {
+      els.insightList.style.opacity = "1";
+      renderAI(true);
+      toast("info", "AI 研判已重新生成", "基于当前 " + scoped().length + " 单 / " + scopedItems().length + " 行明细");
+    }, 320);
+  });
+
+  els.exportBtn.addEventListener("click", exportCSV);
+
+  els.fsBtn.addEventListener("click", function () {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
+      toast("info", "已进入全屏浏览", "按 ESC 退出");
+    } else {
+      document.exitFullscreen && document.exitFullscreen();
+    }
+  });
+
+  els.drClose.addEventListener("click", closeDrawer);
+  els.drawerBackdrop.addEventListener("click", closeDrawer);
+
+  document.addEventListener("keydown", function (e) {
+    if (e.target.tagName === "INPUT") {
+      if (e.key === "Escape") e.target.blur();
+      return;
+    }
+    if (e.key === "Escape") {
+      if (openOrderId) { closeDrawer(); return; }
+      if (state.scope) { setScope(null); return; }
+    }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      var list = state.list;
+      if (!list.length) return;
+      var cur = -1;
+      if (state.mode === "customer") {
+        cur = list.findIndex(function (c) { return c.name === state.scope; });
+      } else {
+        cur = list.findIndex(function (o) { return o.id === openOrderId; });
+      }
+      var next = e.key === "ArrowDown"
+        ? (cur + 1 + list.length) % list.length
+        : (cur - 1 + list.length) % list.length;
+      if (state.mode === "customer") setScope(list[next].name);
+      else openDrawer(list[next]);
+      return;
+    }
+    if (e.key === "r" || e.key === "R") { els.refreshBtn.click(); return; }
+    if (e.key === "e" || e.key === "E") { exportCSV(); return; }
+    if (e.key === "f" || e.key === "F") { els.fsBtn.click(); return; }
+    if (e.key === "/") { e.preventDefault(); els.search.focus(); }
+  });
+
+  /* ============================ 背景粒子 ============================ */
+  function startBg() {
+    var cv = $("bgCanvas"), ctx = cv.getContext("2d");
+    var dots = [];
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+
+    function resize() {
+      cv.width = Math.round(window.innerWidth * dpr);
+      cv.height = Math.round(window.innerHeight * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      dots = [];
+      var n = Math.round((window.innerWidth * window.innerHeight) / 30000);
+      n = Math.max(30, Math.min(80, n));
+      for (var i = 0; i < n; i++) {
+        dots.push({
+          x: Math.random() * window.innerWidth,
+          y: Math.random() * window.innerHeight,
+          vx: (Math.random() - 0.5) * 0.16,
+          vy: (Math.random() - 0.5) * 0.16,
+          r: Math.random() * 1.3 + 0.5
+        });
+      }
+    }
+    resize();
+    window.addEventListener("resize", resize);
+
+    var last = 0;
+    function loop(ts) {
+      requestAnimationFrame(loop);
+      if (ts - last < 45) return;
+      last = ts;
+      var W = window.innerWidth, H = window.innerHeight;
+      ctx.clearRect(0, 0, W, H);
+      for (var i = 0; i < dots.length; i++) {
+        var a = dots[i];
+        a.x += a.vx; a.y += a.vy;
+        if (a.x < 0 || a.x > W) a.vx *= -1;
+        if (a.y < 0 || a.y > H) a.vy *= -1;
+        ctx.beginPath();
+        ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(90,200,255,.4)";
+        ctx.fill();
+        for (var j = i + 1; j < dots.length; j++) {
+          var b = dots[j];
+          var dx = a.x - b.x, dy = a.y - b.y;
+          var dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist < 130) {
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+            ctx.strokeStyle = "rgba(60,170,230," + (0.14 * (1 - dist / 130)).toFixed(3) + ")";
+            ctx.lineWidth = 1;
+            ctx.stroke();
+          }
+        }
+      }
+    }
+    requestAnimationFrame(loop);
+  }
+
+  /* ============================ 渲染调度（按需重绘，不再常驻跑帧） ============================ */
+  var chartRaf = 0;
+  function scheduleChart() {
+    if (chartRaf) return;
+    chartRaf = requestAnimationFrame(function () {
+      chartRaf = 0;
+      drawChart();
+    });
+  }
+
+  /* ============================ 启动 ============================ */
+  function boot() {
+    if (!apiReady()) {
+      showError("未配置接口地址：请检查 api_config.json 后重新构建页面");
+      return;
+    }
+
+    // 深链：#static 关闭动画 · #scope=客户名 · #order=订单号
+    var hp = null;
+    try { hp = new URLSearchParams(location.hash.slice(1)); } catch (e) { hp = null; }
+    if (STATIC) document.documentElement.classList.add("no-anim");
+
+    showLoading("正在接入接口…");
+    renderTabs();
+    renderAll({ animate: false });
+    updateMeta();
+
+    tickClock();
+    setInterval(tickClock, 1000);
+    setInterval(tickCountdown, 1000);
+
+    startBg();
+
+    if (window.ResizeObserver) {
+      var ro = new ResizeObserver(function () { scheduleChart(); });
+      ro.observe(els.chartBody);
+    }
+    window.addEventListener("resize", function () { scheduleChart(); updateScrollFades(); });
+
+    refreshFromApi({ toast: false, auto: false });
+
+    if (hp && hp.get("order")) {
+      var oid = hp.get("order");
+      setTimeout(function () {
+        var hitO = ORDERS.filter(function (o) { return o.id === oid; })[0];
+        if (hitO) openDrawer(hitO);
+      }, 900);
+    }
+  }
+
+  boot();
+
+  window.__dash = {
+    state: state,
+    api: API,
+    runtime: runtime,
+    get orders() { return ORDERS; },
+    get customers() { return CUSTOMERS; },
+    scoped: scoped,
+    refresh: refreshFromApi,
+    insights: function () { return buildAI(); },
+  };
+})();
+</script>
+</body>
+</html>
